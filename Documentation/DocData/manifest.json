@@ -1,0 +1,1051 @@
+{
+  "schemaVersion": 1,
+  "name": "CyNFS — Cy Neural Fluid Simulation",
+  "version": "0.1.0",
+  "defaultLocale": "en",
+  "locales": [
+    {
+      "code": "en",
+      "label": "English"
+    },
+    {
+      "code": "fr",
+      "label": "Français"
+    }
+  ],
+  "aliases": {},
+  "pages": [
+    {
+      "id": "getting-started",
+      "title": "Build and first simulation",
+      "description": "Build the library, train a model and create a session.",
+      "section": "User guide",
+      "order": 1,
+      "revision": "1",
+      "parent": "overview",
+      "locale": "en",
+      "html": "<h2 id=\"build\">Build<a class=\"heading-anchor\" href=\"#/en/getting-started/build\" aria-label=\"Link to Build\">#</a></h2><p>Requirements: CMake ≥ 3.23, Ninja, a C++20 compiler (MSVC 2022, GCC ≥ 12, Clang ≥ 16), a CyNNL 0.4.0\ncheckout next to this repository (<code>../CyNNL</code>, or <code>-DCYNNL_DIR=...</code>, or an installed package with\n<code>-DCYNFS_USE_INSTALLED_CYNNL=ON</code>). The Vulkan build also needs the Vulkan headers/loader; <code>slangc</code> is\nresolved by CyNNL&#39;s <code>cynnl_resolve_slangc()</code> (<code>CYNNL_SLANGC_PATH</code>, Cyngine toolchain, <code>VULKAN_SDK</code>,\n<code>SLANG_ROOT</code>, or download).</p>\n<div class=\"code-block\"><div class=\"code-toolbar\"><span>powershell</span><button type=\"button\" data-copy-code>Copy</button></div><pre><code class=\"language-powershell\"><span class=\"code-line\" id=\"L1\" data-line=\"1\">cmake --preset cpu-release        # CPU only: cynfs_core, cynfs_train, cynfs-train, cynfs-tests-cpu</span><span class=\"code-line\" id=\"L2\" data-line=\"2\">cmake --build --preset cpu-release</span><span class=\"code-line\" id=\"L3\" data-line=\"3\">ctest --preset cpu-release</span><span class=\"code-line\" id=\"L4\" data-line=\"4\"> </span><span class=\"code-line\" id=\"L5\" data-line=\"5\">cmake --preset vk-release         # + cynfs_vk, cynfs-tests-vulkan, cynfs-bench</span><span class=\"code-line\" id=\"L6\" data-line=\"6\">cmake --build --preset vk-release</span><span class=\"code-line\" id=\"L7\" data-line=\"7\">ctest --preset vk-release</span></code></pre></div><table>\n<thead>\n<tr>\n<th>Option</th>\n<th>Default</th>\n<th>Meaning</th>\n</tr>\n</thead>\n<tbody><tr>\n<td><code>CYNFS_ENABLE_VULKAN</code></td>\n<td><code>ON</code></td>\n<td>Build <code>cynfs_vk</code> (Vulkan 1.3/1.4 + Slang). <code>OFF</code> = headless CPU build, no Vulkan anywhere.</td>\n</tr>\n<tr>\n<td><code>CYNFS_EMBED_SPIRV</code></td>\n<td><code>ON</code></td>\n<td>Embed the compiled SPIR-V in <code>cynfs_vk</code> (otherwise load <code>.spv</code> files through <code>SpirvLibrary</code>).</td>\n</tr>\n<tr>\n<td><code>CYNFS_BUILD_TRAINER_CLI</code> / <code>_TESTS</code> / <code>_BENCHMARKS</code></td>\n<td>top level</td>\n<td>Optional targets.</td>\n</tr>\n<tr>\n<td><code>CYNFS_WARNINGS_AS_ERRORS</code></td>\n<td><code>OFF</code></td>\n<td><code>/WX</code> / <code>-Werror</code> (on in CI).</td>\n</tr>\n<tr>\n<td><code>CYNFS_INSTALL</code></td>\n<td><code>OFF</code></td>\n<td>Install rules + <code>CyNFSConfig.cmake</code> (requires an installed CyNNL).</td>\n</tr>\n</tbody></table>\n<blockquote>\n<p><strong>MSVC in a non-English locale + Ninja:</strong> if the build prints <code>Remarque : inclusion du fichier</code>\n(or another localized <code>/showIncludes</code> line), Ninja is not tracking header dependencies and stale\nobjects can survive a header change. Configure and build with <code>set VSLANG=1033</code> (English compiler\nmessages) in the developer prompt.</p>\n</blockquote>\n<h2 id=\"first-session\">First model and session<a class=\"heading-anchor\" href=\"#/en/getting-started/first-session\" aria-label=\"Link to First model and session\">#</a></h2><p>Train a model (GPU when available, CPU otherwise):</p>\n<div class=\"code-block\"><div class=\"code-toolbar\"><span>powershell</span><button type=\"button\" data-copy-code>Copy</button></div><pre><code class=\"language-powershell\"><span class=\"code-line\" id=\"code-2-L1\" data-line=\"1\">.\\build\\vk-release\\cynfs-train.exe --mode both --preset tiny --grid 32 --steps 1500 --out smoke.cynfs</span></code></pre></div><p>Run it on the GPU inside an existing Vulkan application:</p>\n<div class=\"code-block\"><div class=\"code-toolbar\"><span>cpp</span><button type=\"button\" data-copy-code>Copy</button></div><pre><code class=\"language-cpp\"><span class=\"code-line\" id=\"code-3-L1\" data-line=\"1\"><span class=\"token macro property\"><span class=\"token directive-hash\">#</span><span class=\"token directive keyword\">include</span> <span class=\"token string\">\"cynfs/vk/vk_session.hpp\"</span></span></span><span class=\"code-line\" id=\"code-3-L2\" data-line=\"2\"><span class=\"token macro property\"><span class=\"token directive-hash\">#</span><span class=\"token directive keyword\">include</span> <span class=\"token string\">\"cynfs/core/scene.hpp\"</span></span></span><span class=\"code-line\" id=\"code-3-L3\" data-line=\"3\"> </span><span class=\"code-line\" id=\"code-3-L4\" data-line=\"4\"><span class=\"token keyword\">auto</span> model <span class=\"token operator\">=</span> cynfs<span class=\"token double-colon punctuation\">::</span><span class=\"token function\">loadModel</span><span class=\"token punctuation\">(</span><span class=\"token string\">\"smoke.cynfs\"</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span>                        <span class=\"token comment\">// Result&lt;NfsModel></span></span><span class=\"code-line\" id=\"code-3-L5\" data-line=\"5\">cynnl<span class=\"token double-colon punctuation\">::</span>vk<span class=\"token double-colon punctuation\">::</span>VkContext ctx <span class=\"token operator\">=</span> <span class=\"token comment\">/* cynnl::vk::VkContext::create(ExternalVkContext{...}) */</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L6\" data-line=\"6\"> </span><span class=\"code-line\" id=\"code-3-L7\" data-line=\"7\">cynfs<span class=\"token double-colon punctuation\">::</span>vk<span class=\"token double-colon punctuation\">::</span>VkNfsSessionCreateInfo ci<span class=\"token punctuation\">{</span><span class=\"token punctuation\">}</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L8\" data-line=\"8\">ci<span class=\"token punctuation\">.</span>dims <span class=\"token operator\">=</span> <span class=\"token punctuation\">{</span><span class=\"token number\">128</span><span class=\"token punctuation\">,</span> <span class=\"token number\">128</span><span class=\"token punctuation\">,</span> <span class=\"token number\">128</span><span class=\"token punctuation\">}</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L9\" data-line=\"9\">ci<span class=\"token punctuation\">.</span>mode <span class=\"token operator\">=</span> cynfs<span class=\"token double-colon punctuation\">::</span>SimMode<span class=\"token double-colon punctuation\">::</span>NeuralPressureProjection<span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L10\" data-line=\"10\">ci<span class=\"token punctuation\">.</span>solver <span class=\"token operator\">=</span> cynfs<span class=\"token double-colon punctuation\">::</span>PressureSolver<span class=\"token double-colon punctuation\">::</span>Neural<span class=\"token punctuation\">;</span>   <span class=\"token comment\">// or Jacobi / RedBlackGaussSeidel</span></span><span class=\"code-line\" id=\"code-3-L11\" data-line=\"11\">ci<span class=\"token punctuation\">.</span>polishIterations <span class=\"token operator\">=</span> <span class=\"token number\">4</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L12\" data-line=\"12\">ci<span class=\"token punctuation\">.</span>model <span class=\"token operator\">=</span> <span class=\"token operator\">&amp;</span>model<span class=\"token punctuation\">.</span><span class=\"token function\">value</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L13\" data-line=\"13\"><span class=\"token keyword\">auto</span> session <span class=\"token operator\">=</span> cynfs<span class=\"token double-colon punctuation\">::</span>vk<span class=\"token double-colon punctuation\">::</span><span class=\"token class-name\">VkNfsSession</span><span class=\"token double-colon punctuation\">::</span><span class=\"token function\">create</span><span class=\"token punctuation\">(</span>ctx<span class=\"token punctuation\">,</span> ci<span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L14\" data-line=\"14\">session<span class=\"token punctuation\">.</span><span class=\"token function\">value</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">.</span><span class=\"token function\">uploadModel</span><span class=\"token punctuation\">(</span>queue<span class=\"token punctuation\">,</span> commandPool<span class=\"token punctuation\">,</span> model<span class=\"token punctuation\">.</span><span class=\"token function\">value</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L15\" data-line=\"15\"> </span><span class=\"code-line\" id=\"code-3-L16\" data-line=\"16\"><span class=\"token comment\">// Every frame, in the engine's own command buffer:</span></span><span class=\"code-line\" id=\"code-3-L17\" data-line=\"17\">session<span class=\"token punctuation\">.</span><span class=\"token function\">value</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">.</span><span class=\"token function\">setSources</span><span class=\"token punctuation\">(</span>sources<span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span>       <span class=\"token comment\">// std::span&lt;const SourceDesc></span></span><span class=\"code-line\" id=\"code-3-L18\" data-line=\"18\">session<span class=\"token punctuation\">.</span><span class=\"token function\">value</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">.</span><span class=\"token function\">setObstacles</span><span class=\"token punctuation\">(</span>obstacles<span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span>   <span class=\"token comment\">// std::span&lt;const ObstacleDesc></span></span><span class=\"code-line\" id=\"code-3-L19\" data-line=\"19\">session<span class=\"token punctuation\">.</span><span class=\"token function\">value</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">.</span><span class=\"token function\">recordStep</span><span class=\"token punctuation\">(</span>cmd<span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span>           <span class=\"token comment\">// or recordBeginStep / recordAdvect / recordPrepareProjection /</span></span><span class=\"code-line\" id=\"code-3-L20\" data-line=\"20\">                                           <span class=\"token comment\">//    recordSolvePressure / recordProject + endStep()</span></span><span class=\"code-line\" id=\"code-3-L21\" data-line=\"21\"><span class=\"token comment\">// Read the density / velocity buffers directly (session.densityBuffer(), ...) for rendering.</span></span></code></pre></div><p>The CPU path is the same with <code>cynfs::CpuNfsSession::create(desc, &amp;model)</code> and <code>step()</code>.</p>\n<p>Check every returned <code>Result</code> or <code>Status</code> before accessing its value. The abbreviated Vulkan example assumes a valid host context and a model that remains alive throughout the session. See <a href=\"#/en/public-api/errors\">public API and error handling</a> for a complete CPU example.</p>\n",
+      "text": "Build # Requirements: CMake ≥ 3.23, Ninja, a C++20 compiler (MSVC 2022, GCC ≥ 12, Clang ≥ 16), a CyNNL 0.4.0 checkout next to this repository ( ../CyNNL , or -DCYNNL_DIR=... , or an installed package with -DCYNFS_USE_INSTALLED_CYNNL=ON ). The Vulkan build also needs the Vulkan headers/loader; slangc is resolved by CyNNL's cynnl_resolve_slangc() ( CYNNL_SLANGC_PATH , Cyngine toolchain, VULKAN_SDK , SLANG_ROOT , or download). powershell Copy cmake --preset cpu-release # CPU only: cynfs_core, cynfs_train, cynfs-train, cynfs-tests-cpu cmake --build --preset cpu-release ctest --preset cpu-release cmake --preset vk-release # + cynfs_vk, cynfs-tests-vulkan, cynfs-bench cmake --build --preset vk-release ctest --preset vk-release Option Default Meaning CYNFS_ENABLE_VULKAN ON Build cynfs_vk (Vulkan 1.3/1.4 + Slang). OFF = headless CPU build, no Vulkan anywhere. CYNFS_EMBED_SPIRV ON Embed the compiled SPIR-V in cynfs_vk (otherwise load .spv files through SpirvLibrary ). CYNFS_BUILD_TRAINER_CLI / _TESTS / _BENCHMARKS top level Optional targets. CYNFS_WARNINGS_AS_ERRORS OFF /WX / -Werror (on in CI). CYNFS_INSTALL OFF Install rules + CyNFSConfig.cmake (requires an installed CyNNL). MSVC in a non-English locale + Ninja: if the build prints Remarque : inclusion du fichier (or another localized /showIncludes line), Ninja is not tracking header dependencies and stale objects can survive a header change. Configure and build with set VSLANG=1033 (English compiler messages) in the developer prompt. First model and session # Train a model (GPU when available, CPU otherwise): powershell Copy .\\build\\vk-release\\cynfs-train.exe --mode both --preset tiny --grid 32 --steps 1500 --out smoke.cynfs Run it on the GPU inside an existing Vulkan application: cpp Copy # include \"cynfs/vk/vk_session.hpp\" # include \"cynfs/core/scene.hpp\" auto model = cynfs :: loadModel ( \"smoke.cynfs\" ) ; // Result<NfsModel> cynnl :: vk :: VkContext ctx = /* cynnl::vk::VkContext::create(ExternalVkContext{...}) */ ; cynfs :: vk :: VkNfsSessionCreateInfo ci { } ; ci . dims = { 128 , 128 , 128 } ; ci . mode = cynfs :: SimMode :: NeuralPressureProjection ; ci . solver = cynfs :: PressureSolver :: Neural ; // or Jacobi / RedBlackGaussSeidel ci . polishIterations = 4 ; ci . model = & model . value ( ) ; auto session = cynfs :: vk :: VkNfsSession :: create ( ctx , ci ) ; session . value ( ) . uploadModel ( queue , commandPool , model . value ( ) ) ; // Every frame, in the engine's own command buffer: session . value ( ) . setSources ( sources ) ; // std::span<const SourceDesc> session . value ( ) . setObstacles ( obstacles ) ; // std::span<const ObstacleDesc> session . value ( ) . recordStep ( cmd ) ; // or recordBeginStep / recordAdvect / recordPrepareProjection / // recordSolvePressure / recordProject + endStep() // Read the density / velocity buffers directly (session.densityBuffer(), ...) for rendering. The CPU path is the same with cynfs::CpuNfsSession::create(desc, &model) and step() . Check every returned Result or Status before accessing its value. The abbreviated Vulkan example assumes a valid host context and a model that remains alive throughout the session. See public API and error handling for a complete CPU example. cmake --preset cpu-release # CPU only: cynfs_core, cynfs_train, cynfs-train, cynfs-tests-cpu cmake --build --preset cpu-release ctest --preset cpu-release cmake --preset vk-release # + cynfs_vk, cynfs-tests-vulkan, cynfs-bench cmake --build --preset vk-release ctest --preset vk-release .\\build\\vk-release\\cynfs-train.exe --mode both --preset tiny --grid 32 --steps 1500 --out smoke.cynfs #include \"cynfs/vk/vk_session.hpp\" #include \"cynfs/core/scene.hpp\" auto model = cynfs::loadModel(\"smoke.cynfs\"); // Result<NfsModel> cynnl::vk::VkContext ctx = /* cynnl::vk::VkContext::create(ExternalVkContext{...}) */; cynfs::vk::VkNfsSessionCreateInfo ci{}; ci.dims = {128, 128, 128}; ci.mode = cynfs::SimMode::NeuralPressureProjection; ci.solver = cynfs::PressureSolver::Neural; // or Jacobi / RedBlackGaussSeidel ci.polishIterations = 4; ci.model = &model.value(); auto session = cynfs::vk::VkNfsSession::create(ctx, ci); session.value().uploadModel(queue, commandPool, model.value()); // Every frame, in the engine's own command buffer: session.value().setSources(sources); // std::span<const SourceDesc> session.value().setObstacles(obstacles); // std::span<const ObstacleDesc> session.value().recordStep(cmd); // or recordBeginStep / recordAdvect / recordPrepareProjection / // recordSolvePressure / recordProject + endStep() // Read the density / velocity buffers directly (session.densityBuffer(), ...) for rendering.",
+      "headings": [
+        {
+          "id": "build",
+          "text": "Build",
+          "level": 2
+        },
+        {
+          "id": "first-session",
+          "text": "First model and session",
+          "level": 2
+        }
+      ],
+      "anchors": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "code-2-L1",
+        "code-3-L1",
+        "code-3-L2",
+        "code-3-L3",
+        "code-3-L4",
+        "code-3-L5",
+        "code-3-L6",
+        "code-3-L7",
+        "code-3-L8",
+        "code-3-L9",
+        "code-3-L10",
+        "code-3-L11",
+        "code-3-L12",
+        "code-3-L13",
+        "code-3-L14",
+        "code-3-L15",
+        "code-3-L16",
+        "code-3-L17",
+        "code-3-L18",
+        "code-3-L19",
+        "code-3-L20",
+        "code-3-L21"
+      ],
+      "searchSections": [
+        {
+          "anchor": "build",
+          "start": 8,
+          "end": 1502
+        },
+        {
+          "anchor": "first-session",
+          "start": 1529,
+          "end": 3228
+        }
+      ],
+      "languages": [
+        "powershell",
+        "cpp"
+      ],
+      "code": "cmake --preset cpu-release        # CPU only: cynfs_core, cynfs_train, cynfs-train, cynfs-tests-cpu\ncmake --build --preset cpu-release\nctest --preset cpu-release\n\ncmake --preset vk-release         # + cynfs_vk, cynfs-tests-vulkan, cynfs-bench\ncmake --build --preset vk-release\nctest --preset vk-release\n.\\build\\vk-release\\cynfs-train.exe --mode both --preset tiny --grid 32 --steps 1500 --out smoke.cynfs\n#include \"cynfs/vk/vk_session.hpp\"\n#include \"cynfs/core/scene.hpp\"\n\nauto model = cynfs::loadModel(\"smoke.cynfs\");                        // Result<NfsModel>\ncynnl::vk::VkContext ctx = /* cynnl::vk::VkContext::create(ExternalVkContext{...}) */;\n\ncynfs::vk::VkNfsSessionCreateInfo ci{};\nci.dims = {128, 128, 128};\nci.mode = cynfs::SimMode::NeuralPressureProjection;\nci.solver = cynfs::PressureSolver::Neural;   // or Jacobi / RedBlackGaussSeidel\nci.polishIterations = 4;\nci.model = &model.value();\nauto session = cynfs::vk::VkNfsSession::create(ctx, ci);\nsession.value().uploadModel(queue, commandPool, model.value());\n\n// Every frame, in the engine's own command buffer:\nsession.value().setSources(sources);       // std::span<const SourceDesc>\nsession.value().setObstacles(obstacles);   // std::span<const ObstacleDesc>\nsession.value().recordStep(cmd);           // or recordBeginStep / recordAdvect / recordPrepareProjection /\n                                           //    recordSolvePressure / recordProject + endStep()\n// Read the density / velocity buffers directly (session.densityBuffer(), ...) for rendering.",
+      "assets": [],
+      "links": [
+        "#/en/public-api/errors"
+      ],
+      "kind": "guide"
+    },
+    {
+      "id": "integration",
+      "title": "Engine integration",
+      "description": "Share the host Vulkan device, memory and task system.",
+      "section": "User guide",
+      "order": 6,
+      "revision": "1",
+      "parent": "overview",
+      "locale": "en",
+      "html": "<h2 id=\"host\">Host resources<a class=\"heading-anchor\" href=\"#/en/integration/host\" aria-label=\"Link to Host resources\">#</a></h2><p>CyNFS follows the CyNNL 0.4 conventions; it never creates a Vulkan device, a thread or a window:</p>\n<ul>\n<li><strong>Vulkan</strong>: sessions take a <code>cynnl::vk::VkContext</code>, typically built from the engine&#39;s device with\n<code>VkContext::create(ExternalVkContext{...})</code>. All work is <em>recorded</em> into the engine&#39;s command\nbuffers (<code>record*</code>); the synchronous helpers (<code>step</code>, <code>uploadModel</code>, <code>download*</code>, <code>readStats</code>) take a\nqueue + command pool for tools and tests. Descriptor sets use push descriptors / static bindings\n(no per-frame arena). Model upload size is reported by <code>modelUploadStagingBytes()</code> for hosts that\nmanage their own staging (<code>StagingRange</code>).</li>\n<li><strong>Shaders</strong>: the SPIR-V is embedded by default; <code>SpirvLibrary</code> (<code>IShaderBinarySource</code>) loads or\noverrides programs (<code>loadDirectory</code>, <code>add</code>). Every kernel is compiled with\n<code>-profile spirv_1_6 -fvk-use-scalar-layout -fvk-use-entrypoint-name</code>. <code>shaders/public/cynfs.slang</code>\n(module <code>cynfs</code>) exposes the grid structs and all helpers (indices, trilinear sampling, obstacle\ntests, Poisson stencil, pyramid features, <code>cynfsCellFeature(s)</code>) so an engine shader can sample or\nextend the simulation.</li>\n<li><strong>CPU threads</strong>: all CPU loops of <code>cynfs_core</code>/<code>cynfs_train</code> go through <code>cynnl::parallelFor</code> /\n<code>parallelReduce</code>, so a host <code>cynnl::IParallelExecutor</code> installed with <code>cynnl::setParallelExecutor</code>\nruns them on the engine&#39;s task system.</li>\n<li><strong>Host memory</strong>: the networks of an <code>NfsModel</code> live in CyNNL containers, routed to the engine heap by\n<code>cynnl::setHostAllocator</code> (<code>tests/cpu/test_integration.cpp</code> checks both conventions).</li>\n<li><strong>Profiling</strong>: <code>VkNfsSession::setNeuralStageProfiler(profiler, firstQuery)</code> writes 6 timestamps\naround the neural sub-stages (pyramid, features, inference, scatter, polish).</li>\n</ul>\n",
+      "text": "Host resources # CyNFS follows the CyNNL 0.4 conventions; it never creates a Vulkan device, a thread or a window: Vulkan : sessions take a cynnl::vk::VkContext , typically built from the engine's device with VkContext::create(ExternalVkContext{...}) . All work is recorded into the engine's command buffers ( record* ); the synchronous helpers ( step , uploadModel , download* , readStats ) take a queue + command pool for tools and tests. Descriptor sets use push descriptors / static bindings (no per-frame arena). Model upload size is reported by modelUploadStagingBytes() for hosts that manage their own staging ( StagingRange ). Shaders : the SPIR-V is embedded by default; SpirvLibrary ( IShaderBinarySource ) loads or overrides programs ( loadDirectory , add ). Every kernel is compiled with -profile spirv_1_6 -fvk-use-scalar-layout -fvk-use-entrypoint-name . shaders/public/cynfs.slang (module cynfs ) exposes the grid structs and all helpers (indices, trilinear sampling, obstacle tests, Poisson stencil, pyramid features, cynfsCellFeature(s) ) so an engine shader can sample or extend the simulation. CPU threads : all CPU loops of cynfs_core / cynfs_train go through cynnl::parallelFor / parallelReduce , so a host cynnl::IParallelExecutor installed with cynnl::setParallelExecutor runs them on the engine's task system. Host memory : the networks of an NfsModel live in CyNNL containers, routed to the engine heap by cynnl::setHostAllocator ( tests/cpu/test_integration.cpp checks both conventions). Profiling : VkNfsSession::setNeuralStageProfiler(profiler, firstQuery) writes 6 timestamps around the neural sub-stages (pyramid, features, inference, scatter, polish).",
+      "headings": [
+        {
+          "id": "host",
+          "text": "Host resources",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "searchSections": [
+        {
+          "anchor": "host",
+          "start": 17,
+          "end": 1681
+        }
+      ],
+      "languages": [],
+      "code": "",
+      "assets": [],
+      "links": [],
+      "kind": "guide"
+    },
+    {
+      "id": "latent",
+      "title": "Neural latent fluid",
+      "description": "Use reduced dynamics for background smoke volumes.",
+      "section": "User guide",
+      "order": 3,
+      "revision": "1",
+      "parent": "overview",
+      "locale": "en",
+      "html": "<h2 id=\"dynamics\">Reduced dynamics<a class=\"heading-anchor\" href=\"#/en/latent/dynamics\" aria-label=\"Link to Reduced dynamics\">#</a></h2><ul>\n<li><strong>Encoder/decoder</strong>: PCA of packed states <code>x = [density, u, v, w]</code> on a small latent grid (16³ by\ndefault), K principal directions (K ≤ 56), stored as mean + K×S basis.</li>\n<li><strong>Stepper</strong>: CyNNL MLP <code>Δz = f(z_norm, controls)</code> with 6 controls (inflow, wind X/Z, obstacle\nposition); <code>z</code> is clamped to the observed range ± a margin, which keeps long rollouts bounded.</li>\n<li><strong>GPU step</strong>: one inline-evaluated stepper kernel (one workgroup), a decode kernel (<code>x = mean + Bᵀ z</code>),\nand a trilinear upsample of density and cell velocity to the output grid.</li>\n<li>Mode 2 is a cheap, plausible-looking approximation for distant / background volumes, not a solver:\nit only reproduces dynamics close to its training scenes.</li>\n</ul>\n",
+      "text": "Reduced dynamics # Encoder/decoder : PCA of packed states x = [density, u, v, w] on a small latent grid (16³ by default), K principal directions (K ≤ 56), stored as mean + K×S basis. Stepper : CyNNL MLP Δz = f(z_norm, controls) with 6 controls (inflow, wind X/Z, obstacle position); z is clamped to the observed range ± a margin, which keeps long rollouts bounded. GPU step : one inline-evaluated stepper kernel (one workgroup), a decode kernel ( x = mean + Bᵀ z ), and a trilinear upsample of density and cell velocity to the output grid. Mode 2 is a cheap, plausible-looking approximation for distant / background volumes, not a solver: it only reproduces dynamics close to its training scenes.",
+      "headings": [
+        {
+          "id": "dynamics",
+          "text": "Reduced dynamics",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "searchSections": [
+        {
+          "anchor": "dynamics",
+          "start": 19,
+          "end": 696
+        }
+      ],
+      "languages": [],
+      "code": "",
+      "assets": [],
+      "links": [],
+      "kind": "guide"
+    },
+    {
+      "id": "model-format",
+      "title": "The .cynfs model format",
+      "description": "Save, load and validate versioned model files.",
+      "section": "User guide",
+      "order": 5,
+      "revision": "1",
+      "parent": "training",
+      "locale": "en",
+      "html": "<h2 id=\"layout\">Layout and checksums<a class=\"heading-anchor\" href=\"#/en/model-format/layout\" aria-label=\"Link to Layout and checksums\">#</a></h2><p>Version 1, little-endian, every CRC checked on load (<code>StatusCode::ChecksumMismatch</code>):</p>\n<div class=\"code-block\"><div class=\"code-toolbar\"><span>text</span><button type=\"button\" data-copy-code>Copy</button></div><pre><code class=\"language-text\"><span class=\"code-line\" id=\"L1\" data-line=\"1\">Header (64 bytes)</span><span class=\"code-line\" id=\"L2\" data-line=\"2\">  char  magic[8]        \"CYNFS\\0\\r\\n\"</span><span class=\"code-line\" id=\"L3\" data-line=\"3\">  u32   formatVersion   1</span><span class=\"code-line\" id=\"L4\" data-line=\"4\">  u32   flags           bit 0: pressure model, bit 1: latent model</span><span class=\"code-line\" id=\"L5\" data-line=\"5\">  u32   sectionCount</span><span class=\"code-line\" id=\"L6\" data-line=\"6\">  u32   headerSize      64</span><span class=\"code-line\" id=\"L7\" data-line=\"7\">  u64   totalFileSize</span><span class=\"code-line\" id=\"L8\" data-line=\"8\">  u32   payloadCrc32    CRC32 (IEEE) of bytes [headerSize, totalFileSize)</span><span class=\"code-line\" id=\"L9\" data-line=\"9\">  u32   headerCrc32     CRC32 of bytes [0, 36)</span><span class=\"code-line\" id=\"L10\" data-line=\"10\">  u8    reserved[24]</span><span class=\"code-line\" id=\"L11\" data-line=\"11\">Section table (sectionCount × 32 bytes)</span><span class=\"code-line\" id=\"L12\" data-line=\"12\">  char tag[4]; u32 flags; u64 offset (64-byte aligned); u64 byteSize; u32 crc32; u32 reserved</span><span class=\"code-line\" id=\"L13\" data-line=\"13\">Sections</span><span class=\"code-line\" id=\"L14\" data-line=\"14\">  PINF  pressure model info (64 bytes: levels, preset, output scale K, polish, λ, trained dims)</span><span class=\"code-line\" id=\"L15\" data-line=\"15\">  PNET  CyNNL .cynnl network bytes (EMA weights included)</span><span class=\"code-line\" id=\"L16\" data-line=\"16\">  LINF  latent model info (64 bytes)</span><span class=\"code-line\" id=\"L17\" data-line=\"17\">  LMEA  float[S] mean      LBAS float[K·S] basis      LSTA float[5·K] eigenvalues, zMin, zMax, zStd, dStd</span><span class=\"code-line\" id=\"L18\" data-line=\"18\">  LNET  CyNNL .cynnl bytes of the latent stepper</span></code></pre></div><p>API: <code>serializeModel</code>, <code>deserializeModel</code>, <code>saveModel</code>, <code>loadModel</code> (<code>cynfs/core/format.hpp</code>).</p>\n",
+      "text": "Layout and checksums # Version 1, little-endian, every CRC checked on load ( StatusCode::ChecksumMismatch ): text Copy Header (64 bytes) char magic[8] \"CYNFS\\0\\r\\n\" u32 formatVersion 1 u32 flags bit 0: pressure model, bit 1: latent model u32 sectionCount u32 headerSize 64 u64 totalFileSize u32 payloadCrc32 CRC32 (IEEE) of bytes [headerSize, totalFileSize) u32 headerCrc32 CRC32 of bytes [0, 36) u8 reserved[24] Section table (sectionCount × 32 bytes) char tag[4]; u32 flags; u64 offset (64-byte aligned); u64 byteSize; u32 crc32; u32 reserved Sections PINF pressure model info (64 bytes: levels, preset, output scale K, polish, λ, trained dims) PNET CyNNL .cynnl network bytes (EMA weights included) LINF latent model info (64 bytes) LMEA float[S] mean LBAS float[K·S] basis LSTA float[5·K] eigenvalues, zMin, zMax, zStd, dStd LNET CyNNL .cynnl bytes of the latent stepper API: serializeModel , deserializeModel , saveModel , loadModel ( cynfs/core/format.hpp ). Header (64 bytes) char magic[8] \"CYNFS\\0\\r\\n\" u32 formatVersion 1 u32 flags bit 0: pressure model, bit 1: latent model u32 sectionCount u32 headerSize 64 u64 totalFileSize u32 payloadCrc32 CRC32 (IEEE) of bytes [headerSize, totalFileSize) u32 headerCrc32 CRC32 of bytes [0, 36) u8 reserved[24] Section table (sectionCount × 32 bytes) char tag[4]; u32 flags; u64 offset (64-byte aligned); u64 byteSize; u32 crc32; u32 reserved Sections PINF pressure model info (64 bytes: levels, preset, output scale K, polish, λ, trained dims) PNET CyNNL .cynnl network bytes (EMA weights included) LINF latent model info (64 bytes) LMEA float[S] mean LBAS float[K·S] basis LSTA float[5·K] eigenvalues, zMin, zMax, zStd, dStd LNET CyNNL .cynnl bytes of the latent stepper",
+      "headings": [
+        {
+          "id": "layout",
+          "text": "Layout and checksums",
+          "level": 2
+        }
+      ],
+      "anchors": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14",
+        "L15",
+        "L16",
+        "L17",
+        "L18"
+      ],
+      "searchSections": [
+        {
+          "anchor": "layout",
+          "start": 23,
+          "end": 964
+        }
+      ],
+      "languages": [
+        "text"
+      ],
+      "code": "Header (64 bytes)\n  char  magic[8]        \"CYNFS\\0\\r\\n\"\n  u32   formatVersion   1\n  u32   flags           bit 0: pressure model, bit 1: latent model\n  u32   sectionCount\n  u32   headerSize      64\n  u64   totalFileSize\n  u32   payloadCrc32    CRC32 (IEEE) of bytes [headerSize, totalFileSize)\n  u32   headerCrc32     CRC32 of bytes [0, 36)\n  u8    reserved[24]\nSection table (sectionCount × 32 bytes)\n  char tag[4]; u32 flags; u64 offset (64-byte aligned); u64 byteSize; u32 crc32; u32 reserved\nSections\n  PINF  pressure model info (64 bytes: levels, preset, output scale K, polish, λ, trained dims)\n  PNET  CyNNL .cynnl network bytes (EMA weights included)\n  LINF  latent model info (64 bytes)\n  LMEA  float[S] mean      LBAS float[K·S] basis      LSTA float[5·K] eigenvalues, zMin, zMax, zStd, dStd\n  LNET  CyNNL .cynnl bytes of the latent stepper",
+      "assets": [],
+      "links": [],
+      "kind": "guide"
+    },
+    {
+      "id": "overview",
+      "title": "Overview",
+      "description": "Choose a simulation mode and understand its limits.",
+      "section": "User guide",
+      "order": 0,
+      "revision": "1",
+      "locale": "en",
+      "html": "<h2 id=\"modes\">Choose a simulation mode<a class=\"heading-anchor\" href=\"#/en/overview/modes\" aria-label=\"Link to Choose a simulation mode\">#</a></h2><p>CyNFS 0.1.0 is a standalone C++20 library for 3D Eulerian smoke and gas simulation, built on <a href=\"https://github.com/MrMybal/CyNNL\" target=\"_blank\" rel=\"noopener noreferrer\">CyNNL 0.4.0</a>. It offers a CPU reference and an optional Slang / Vulkan 1.3/1.4 runtime. It does not require Python, PyTorch or CUDA.</p>\n<table>\n<thead>\n<tr>\n<th>Mode</th>\n<th>What it does</th>\n<th>Cost (RTX 3090, 128³)</th>\n</tr>\n</thead>\n<tbody><tr>\n<td><strong>1 — <code>NeuralPressureProjection</code></strong></td>\n<td>A complete Eulerian simulator (MAC grid, MacCormack advection, buoyancy, vorticity confinement, analytic and host obstacles) whose Poisson solve is replaced by a small CyNNL MLP fed with a multi-scale divergence pyramid, followed by 2–4 Jacobi polish sweeps.</td>\n<td>pressure 1.85 ms (Jacobi-60: 2.55 ms)</td>\n</tr>\n<tr>\n<td><strong>2 — <code>NeuralLatentFluid</code></strong></td>\n<td>Reduced dynamics: a PCA latent state <code>z</code> (K ≤ 56) advanced by a CyNNL stepper MLP, decoded and trilinearly upsampled to the output grid.</td>\n<td>0.28 ms / step</td>\n</tr>\n</tbody></table>\n<p>The simulation also runs on the CPU (<code>CpuNfsSession</code>, the same formulas, with CPU/GPU rounding differences), and a CPU-only,\nVulkan-free build (<code>-DCYNFS_ENABLE_VULKAN=OFF</code>) is a first-class, CI-tested configuration.</p>\n<p><a href=\"#/en/getting-started/build\">Build and run your first session</a>, then read <a href=\"#/en/integration/host\">engine integration</a>.</p>\n<h2 id=\"targets\">Targets<a class=\"heading-anchor\" href=\"#/en/overview/targets\" aria-label=\"Link to Targets\">#</a></h2><table>\n<thead>\n<tr>\n<th>Target</th>\n<th>Kind</th>\n<th>Content</th>\n</tr>\n</thead>\n<tbody><tr>\n<td><code>cynfs::core</code> (<code>cynfs_core</code>)</td>\n<td>library, no Vulkan</td>\n<td>grid / MAC layout, scenes, CPU solver (MacCormack, PCG, Jacobi, Red-Black GS), divergence pyramid and features, CPU pressure predictor, latent PCA, physics loss, <code>.cynfs</code> I/O, PPM slices, <code>CpuNfsSession</code></td>\n</tr>\n<tr>\n<td><code>cynfs::train</code> (<code>cynfs_train</code>)</td>\n<td>library</td>\n<td>dataset generation (PCG ground truth), pressure trainer (CPU and GPU Split Forward/Backward), latent trainer</td>\n</tr>\n<tr>\n<td><code>cynfs-train</code></td>\n<td>CLI</td>\n<td><code>--backend auto|gpu|cpu --mode pressure|latent|both --preset tiny|balanced ...</code></td>\n</tr>\n<tr>\n<td><code>cynfs::vk</code> (<code>cynfs_vk</code>)</td>\n<td>library</td>\n<td><code>VkNfsSession</code>, 21 Slang compute kernels, <code>shaders/public/cynfs.slang</code></td>\n</tr>\n<tr>\n<td><code>cynfs-tests-cpu</code> / <code>cynfs-tests-vulkan</code></td>\n<td>doctest</td>\n<td>CPU and Vulkan validation executables</td>\n</tr>\n<tr>\n<td><code>cynfs-bench</code></td>\n<td>executable</td>\n<td>timings, residuals, PPM slices, markdown table</td>\n</tr>\n</tbody></table>\n<h2 id=\"limitations\">Known limitations<a class=\"heading-anchor\" href=\"#/en/overview/limitations\" aria-label=\"Link to Known limitations\">#</a></h2><ul>\n<li><strong>Quality ceiling</strong>: CyNFS + 4 is better than the same number of Jacobi sweeps, but not better than a\nconverged solver; at small grids Jacobi-60 is the better choice. Use the neural path for large grids\nor a fixed per-frame budget.</li>\n<li><strong>Mass loss</strong>: semi-Lagrangian / MacCormack advection is not conservative; a plume against a closed\nceiling slowly loses smoke. See the <a href=\"#/en/results/measurements\">mass comparison</a>.</li>\n<li><strong>PCG is CPU-only</strong> (<code>VkNfsSession::setSolver(Pcg)</code> is refused); it is the training ground truth.</li>\n<li><strong>Inline inference is slow</strong> on current drivers (local-array spills); <code>Batch</code> is the default and\nneeds <code>cells × (8L+4) × 4</code> bytes (≈300 MB at 128³ for L = 4).</li>\n<li><strong>Scenes</strong>: training covers the built-in presets (rising plume, moving obstacle, plume around an\nobstacle). Very different setups (strong inflows, thin obstacles) need their own dataset.</li>\n<li><strong>Mode 2</strong> is limited to the dynamics of its training scenes and to the resolution of its latent\ngrid; it has no obstacles of its own beyond the controls.</li>\n<li>Uniform cubic cells only; no free surface (smoke / gas only); single-GPU.</li>\n</ul>\n<h2 id=\"license\">License<a class=\"heading-anchor\" href=\"#/en/overview/license\" aria-label=\"Link to License\">#</a></h2><p>CyNFS and CyNNL use the MIT license. Preserve their copyright notices. The optional Vulkan build also uses Vulkan-Headers, volk and the Slang compiler; test builds use doctest. The manual uses CyDoc 0.2.0 with the licenses in <code>DocData/assets/licenses/</code>. See the repository LICENSE and README for the component license index.</p>\n",
+      "text": "Choose a simulation mode # CyNFS 0.1.0 is a standalone C++20 library for 3D Eulerian smoke and gas simulation, built on CyNNL 0.4.0 . It offers a CPU reference and an optional Slang / Vulkan 1.3/1.4 runtime. It does not require Python, PyTorch or CUDA. Mode What it does Cost (RTX 3090, 128³) 1 — NeuralPressureProjection A complete Eulerian simulator (MAC grid, MacCormack advection, buoyancy, vorticity confinement, analytic and host obstacles) whose Poisson solve is replaced by a small CyNNL MLP fed with a multi-scale divergence pyramid, followed by 2–4 Jacobi polish sweeps. pressure 1.85 ms (Jacobi-60: 2.55 ms) 2 — NeuralLatentFluid Reduced dynamics: a PCA latent state z (K ≤ 56) advanced by a CyNNL stepper MLP, decoded and trilinearly upsampled to the output grid. 0.28 ms / step The simulation also runs on the CPU ( CpuNfsSession , the same formulas, with CPU/GPU rounding differences), and a CPU-only, Vulkan-free build ( -DCYNFS_ENABLE_VULKAN=OFF ) is a first-class, CI-tested configuration. Build and run your first session , then read engine integration . Targets # Target Kind Content cynfs::core ( cynfs_core ) library, no Vulkan grid / MAC layout, scenes, CPU solver (MacCormack, PCG, Jacobi, Red-Black GS), divergence pyramid and features, CPU pressure predictor, latent PCA, physics loss, .cynfs I/O, PPM slices, CpuNfsSession cynfs::train ( cynfs_train ) library dataset generation (PCG ground truth), pressure trainer (CPU and GPU Split Forward/Backward), latent trainer cynfs-train CLI --backend auto|gpu|cpu --mode pressure|latent|both --preset tiny|balanced ... cynfs::vk ( cynfs_vk ) library VkNfsSession , 21 Slang compute kernels, shaders/public/cynfs.slang cynfs-tests-cpu / cynfs-tests-vulkan doctest CPU and Vulkan validation executables cynfs-bench executable timings, residuals, PPM slices, markdown table Known limitations # Quality ceiling : CyNFS + 4 is better than the same number of Jacobi sweeps, but not better than a converged solver; at small grids Jacobi-60 is the better choice. Use the neural path for large grids or a fixed per-frame budget. Mass loss : semi-Lagrangian / MacCormack advection is not conservative; a plume against a closed ceiling slowly loses smoke. See the mass comparison . PCG is CPU-only ( VkNfsSession::setSolver(Pcg) is refused); it is the training ground truth. Inline inference is slow on current drivers (local-array spills); Batch is the default and needs cells × (8L+4) × 4 bytes (≈300 MB at 128³ for L = 4). Scenes : training covers the built-in presets (rising plume, moving obstacle, plume around an obstacle). Very different setups (strong inflows, thin obstacles) need their own dataset. Mode 2 is limited to the dynamics of its training scenes and to the resolution of its latent grid; it has no obstacles of its own beyond the controls. Uniform cubic cells only; no free surface (smoke / gas only); single-GPU. License # CyNFS and CyNNL use the MIT license. Preserve their copyright notices. The optional Vulkan build also uses Vulkan-Headers, volk and the Slang compiler; test builds use doctest. The manual uses CyDoc 0.2.0 with the licenses in DocData/assets/licenses/ . See the repository LICENSE and README for the component license index.",
+      "headings": [
+        {
+          "id": "modes",
+          "text": "Choose a simulation mode",
+          "level": 2
+        },
+        {
+          "id": "targets",
+          "text": "Targets",
+          "level": 2
+        },
+        {
+          "id": "limitations",
+          "text": "Known limitations",
+          "level": 2
+        },
+        {
+          "id": "license",
+          "text": "License",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "searchSections": [
+        {
+          "anchor": "modes",
+          "start": 27,
+          "end": 1072
+        },
+        {
+          "anchor": "targets",
+          "start": 1083,
+          "end": 1840
+        },
+        {
+          "anchor": "limitations",
+          "start": 1861,
+          "end": 2893
+        },
+        {
+          "anchor": "license",
+          "start": 2904,
+          "end": 3227
+        }
+      ],
+      "languages": [],
+      "code": "",
+      "assets": [],
+      "links": [
+        "https://github.com/MrMybal/CyNNL",
+        "#/en/getting-started/build",
+        "#/en/integration/host",
+        "#/en/results/measurements"
+      ],
+      "kind": "guide"
+    },
+    {
+      "id": "pressure",
+      "title": "Neural pressure projection",
+      "description": "Follow the Eulerian pipeline and choose an inference path.",
+      "section": "User guide",
+      "order": 2,
+      "revision": "1",
+      "parent": "overview",
+      "locale": "en",
+      "html": "<h2 id=\"pipeline\">Pipeline<a class=\"heading-anchor\" href=\"#/en/pressure/pipeline\" aria-label=\"Link to Pipeline\">#</a></h2><p>One step (<code>recordStep</code> = the five stages, each also recordable on its own):</p>\n<ol>\n<li><strong>Begin</strong> — rasterise analytic obstacles (sphere, Z-cylinder, box; velocity = translation + rotation)\nand the optional host solid mask into a solid-id field and a packed Poisson stencil; vorticity\nconfinement from the incoming velocity; inject sources (density/temperature <code>max</code>, prescribed\nvelocity); buoyancy <code>dt · 0.5 (F_a + F_b)</code> on faces.</li>\n<li><strong>Advect</strong> — MacCormack (BFECC-style correction, clamped to the 8-corner min/max of the source,\nthen dissipation) or semi-Lagrangian, RK2 backtrace, always with the start-of-step velocity;\nthen boundary conditions (walls, open faces, inflow, solid face velocities).</li>\n<li><strong>Prepare projection</strong> — divergence <code>d</code> of <code>u*</code> and its statistics (max |d| via a GPU atomic).</li>\n<li><strong>Solve pressure</strong> — <code>A p = −d</code> with <code>p</code> kinematic and dt-scaled (<code>u = u* − ∇p</code>), Neumann at walls and\nsolids, Dirichlet ghosts at open faces:<ul>\n<li><strong>pyramid</strong>: level 0 = <code>d / s</code> (<code>s = max |d|</code>) and a solid indicator; each coarser level is the mean\nof its existing children (up to 6 levels);</li>\n<li><strong>features</strong> (8 L + 4 = 36 for L = 4): 7 trilinear samples (centre ± 1 per axis) of each level,\nL solid fractions, open-face proximity <code>d/(d+16)</code> and 3 wall proximities <code>d/(d+8)</code>;</li>\n<li><strong>network</strong>: CyNNL MLP, <em>Tiny</em> 2×16 or <em>Balanced</em> 2×32 (ReLU, Identity encoding), output <code>q</code>,\n<code>p = q · s · K</code> (K stored in the model);</li>\n<li><strong>polish</strong>: 2–4 damped Jacobi sweeps starting from the prediction.</li>\n</ul>\n</li>\n<li><strong>Project</strong> — <code>u = u* − ∇p</code> on fluid faces, boundary conditions again, divergence-after statistics.</li>\n</ol>\n<p>The reference solvers are a Jacobi-preconditioned <strong>PCG</strong> (CPU, the training ground truth), damped\n<strong>Jacobi</strong> and <strong>Red-Black Gauss-Seidel</strong> (CPU and GPU).</p>\n<h2 id=\"inference\">GPU inference paths<a class=\"heading-anchor\" href=\"#/en/pressure/inference\" aria-label=\"Link to GPU inference paths\">#</a></h2><p><code>VkNfsSessionCreateInfo::neuralPath</code>:</p>\n<ul>\n<li><strong><code>Batch</code></strong> (default for <code>Auto</code>): one kernel writes the feature rows (64 cells per workgroup,\ntransposed through shared memory so pyramid reads and feature writes are coalesced), then\n<code>VkNetwork::recordInfer</code> (CyNNL picks CoopVec / CoopMat / FP16 for the device), then a scatter kernel\napplies <code>p = q · s · K</code>. Costs <code>cells × F × 4</code> bytes of scratch.</li>\n<li><strong><code>Inline</code></strong>: a single fused kernel calls <code>cynnlEvalInline</code> per cell (FP16), no scratch buffers.\nMeasured 3–4.5× slower than <code>Batch</code> on an RTX 3090 (per-thread feature/hidden arrays spill), kept\nfor memory-constrained hosts and as a validation path.</li>\n</ul>\n<p>Both match <code>CpuPressurePredictor</code> (FP16 emulation) to ≈1e-3 relative.</p>\n",
+      "text": "Pipeline # One step ( recordStep = the five stages, each also recordable on its own): Begin — rasterise analytic obstacles (sphere, Z-cylinder, box; velocity = translation + rotation) and the optional host solid mask into a solid-id field and a packed Poisson stencil; vorticity confinement from the incoming velocity; inject sources (density/temperature max , prescribed velocity); buoyancy dt · 0.5 (F_a + F_b) on faces. Advect — MacCormack (BFECC-style correction, clamped to the 8-corner min/max of the source, then dissipation) or semi-Lagrangian, RK2 backtrace, always with the start-of-step velocity; then boundary conditions (walls, open faces, inflow, solid face velocities). Prepare projection — divergence d of u* and its statistics (max |d| via a GPU atomic). Solve pressure — A p = −d with p kinematic and dt-scaled ( u = u* − ∇p ), Neumann at walls and solids, Dirichlet ghosts at open faces: pyramid : level 0 = d / s ( s = max |d| ) and a solid indicator; each coarser level is the mean of its existing children (up to 6 levels); features (8 L + 4 = 36 for L = 4): 7 trilinear samples (centre ± 1 per axis) of each level, L solid fractions, open-face proximity d/(d+16) and 3 wall proximities d/(d+8) ; network : CyNNL MLP, Tiny 2×16 or Balanced 2×32 (ReLU, Identity encoding), output q , p = q · s · K (K stored in the model); polish : 2–4 damped Jacobi sweeps starting from the prediction. Project — u = u* − ∇p on fluid faces, boundary conditions again, divergence-after statistics. The reference solvers are a Jacobi-preconditioned PCG (CPU, the training ground truth), damped Jacobi and Red-Black Gauss-Seidel (CPU and GPU). GPU inference paths # VkNfsSessionCreateInfo::neuralPath : Batch (default for Auto ): one kernel writes the feature rows (64 cells per workgroup, transposed through shared memory so pyramid reads and feature writes are coalesced), then VkNetwork::recordInfer (CyNNL picks CoopVec / CoopMat / FP16 for the device), then a scatter kernel applies p = q · s · K . Costs cells × F × 4 bytes of scratch. Inline : a single fused kernel calls cynnlEvalInline per cell (FP16), no scratch buffers. Measured 3–4.5× slower than Batch on an RTX 3090 (per-thread feature/hidden arrays spill), kept for memory-constrained hosts and as a validation path. Both match CpuPressurePredictor (FP16 emulation) to ≈1e-3 relative.",
+      "headings": [
+        {
+          "id": "pipeline",
+          "text": "Pipeline",
+          "level": 2
+        },
+        {
+          "id": "inference",
+          "text": "GPU inference paths",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "searchSections": [
+        {
+          "anchor": "pipeline",
+          "start": 11,
+          "end": 1645
+        },
+        {
+          "anchor": "inference",
+          "start": 1668,
+          "end": 2352
+        }
+      ],
+      "languages": [],
+      "code": "",
+      "assets": [],
+      "links": [],
+      "kind": "guide"
+    },
+    {
+      "id": "public-api",
+      "title": "Public API and error handling",
+      "description": "Find the public headers, object lifetimes and status conventions.",
+      "section": "User guide",
+      "order": 8,
+      "revision": "1",
+      "parent": "integration",
+      "locale": "en",
+      "html": "<h2 id=\"headers\">Public headers<a class=\"heading-anchor\" href=\"#/en/public-api/headers\" aria-label=\"Link to Public headers\">#</a></h2><table>\n<thead>\n<tr>\n<th>Include</th>\n<th>Main entry points</th>\n</tr>\n</thead>\n<tbody><tr>\n<td><code>cynfs/core/types.hpp</code></td>\n<td><code>GridDims</code>, <code>SimMode</code>, <code>PressureSolver</code>, <code>SimParams</code>, <code>Status</code>, <code>Result&lt;T&gt;</code>.</td>\n</tr>\n<tr>\n<td><code>cynfs/core/cpu_session.hpp</code></td>\n<td><code>CpuSessionDesc</code>, <code>CpuNfsSession::create(desc, model)</code>, <code>step()</code>, staged simulation and field accessors.</td>\n</tr>\n<tr>\n<td><code>cynfs/core/scene.hpp</code></td>\n<td>Scene presets, sources and obstacles.</td>\n</tr>\n<tr>\n<td><code>cynfs/core/format.hpp</code></td>\n<td><code>NfsModel</code>, <code>loadModel</code>, <code>saveModel</code>, serialization.</td>\n</tr>\n<tr>\n<td><code>cynfs/train/trainer.hpp</code></td>\n<td><code>generatePressureDataset</code>, <code>trainPressureModel</code>, <code>trainPressureModelCpu</code>, <code>trainPressureModelGpu</code> when enabled, <code>evaluatePressureModel</code> and latent training.</td>\n</tr>\n<tr>\n<td><code>cynfs/vk/vk_session.hpp</code></td>\n<td><code>VkNfsSessionCreateInfo</code>, <code>VkNfsSession::create(ctx, info)</code>, <code>recordStep</code>, <code>uploadModel</code>, output buffers.</td>\n</tr>\n<tr>\n<td><code>cynfs/vk/shader_source.hpp</code></td>\n<td><code>IShaderBinarySource</code>, <code>SpirvLibrary</code>.</td>\n</tr>\n<tr>\n<td><code>shaders/public/cynfs.slang</code></td>\n<td>Public Slang module <code>cynfs</code>.</td>\n</tr>\n</tbody></table>\n<p><code>CpuNfsSession::create</code> returns <code>Result&lt;CpuNfsSession&gt;</code>; <code>step()</code> and <code>setSolver(...)</code> return <code>Status</code>. <code>VkNfsSession::create</code> returns <code>Result&lt;VkNfsSession&gt;</code>. Check the result before accessing <code>.value()</code>. Sessions are movable and noncopyable. A model passed by pointer must outlive the session; source and obstacle setters accept spans. Use the public headers for exact overloads and types.</p>\n<h2 id=\"errors\">Handle errors and start a CPU session<a class=\"heading-anchor\" href=\"#/en/public-api/errors\" aria-label=\"Link to Handle errors and start a CPU session\">#</a></h2><p>This minimal program advances an empty 16³ domain with the CPU PCG solver and requires no trained model. Link it to <code>cynfs::core</code>.</p>\n<div class=\"code-block\"><div class=\"code-toolbar\"><span>cpp</span><button type=\"button\" data-copy-code>Copy</button></div><pre><code class=\"language-cpp\"><span class=\"code-line\" id=\"L1\" data-line=\"1\"><span class=\"token macro property\"><span class=\"token directive-hash\">#</span><span class=\"token directive keyword\">include</span> <span class=\"token string\">\"cynfs/core/cpu_session.hpp\"</span></span></span><span class=\"code-line\" id=\"L2\" data-line=\"2\"><span class=\"token macro property\"><span class=\"token directive-hash\">#</span><span class=\"token directive keyword\">include</span> <span class=\"token string\">\"cynfs/core/scene.hpp\"</span></span></span><span class=\"code-line\" id=\"L3\" data-line=\"3\"> </span><span class=\"code-line\" id=\"L4\" data-line=\"4\"><span class=\"token keyword\">int</span> <span class=\"token function\">main</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span> <span class=\"token punctuation\">{</span></span><span class=\"code-line\" id=\"L5\" data-line=\"5\">    cynfs<span class=\"token double-colon punctuation\">::</span>CpuSessionDesc desc<span class=\"token punctuation\">{</span><span class=\"token punctuation\">}</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L6\" data-line=\"6\">    desc<span class=\"token punctuation\">.</span>dims <span class=\"token operator\">=</span> <span class=\"token punctuation\">{</span><span class=\"token number\">16</span><span class=\"token punctuation\">,</span> <span class=\"token number\">16</span><span class=\"token punctuation\">,</span> <span class=\"token number\">16</span><span class=\"token punctuation\">}</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L7\" data-line=\"7\">    desc<span class=\"token punctuation\">.</span>solver <span class=\"token operator\">=</span> cynfs<span class=\"token double-colon punctuation\">::</span>PressureSolver<span class=\"token double-colon punctuation\">::</span>Pcg<span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L8\" data-line=\"8\">    <span class=\"token keyword\">auto</span> result <span class=\"token operator\">=</span> cynfs<span class=\"token double-colon punctuation\">::</span><span class=\"token class-name\">CpuNfsSession</span><span class=\"token double-colon punctuation\">::</span><span class=\"token function\">create</span><span class=\"token punctuation\">(</span>desc<span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L9\" data-line=\"9\">    <span class=\"token keyword\">if</span> <span class=\"token punctuation\">(</span><span class=\"token operator\">!</span>result<span class=\"token punctuation\">)</span> <span class=\"token keyword\">return</span> <span class=\"token number\">1</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L10\" data-line=\"10\">    <span class=\"token keyword\">auto</span><span class=\"token operator\">&amp;</span> session <span class=\"token operator\">=</span> result<span class=\"token punctuation\">.</span><span class=\"token function\">value</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L11\" data-line=\"11\">    <span class=\"token keyword\">const</span> <span class=\"token keyword\">auto</span> status <span class=\"token operator\">=</span> session<span class=\"token punctuation\">.</span><span class=\"token function\">step</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L12\" data-line=\"12\">    <span class=\"token keyword\">if</span> <span class=\"token punctuation\">(</span><span class=\"token operator\">!</span>status<span class=\"token punctuation\">)</span> <span class=\"token keyword\">return</span> <span class=\"token number\">2</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L13\" data-line=\"13\">    <span class=\"token keyword\">return</span> session<span class=\"token punctuation\">.</span><span class=\"token function\">frame</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span> <span class=\"token operator\">==</span> <span class=\"token number\">1</span> <span class=\"token operator\">?</span> <span class=\"token number\">0</span> <span class=\"token operator\">:</span> <span class=\"token number\">3</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L14\" data-line=\"14\"><span class=\"token punctuation\">}</span></span></code></pre></div><p>For neural pressure, load a model with a pressure network, set <code>solver = PressureSolver::Neural</code> and pass its address to <code>create</code>. For latent mode, set <code>mode = SimMode::NeuralLatentFluid</code> and use a model with latent data. A failed operation must be handled before continuing. CRC errors indicate an invalid model file; do not bypass the checks.</p>\n<h2 id=\"stages\">Record separate stages<a class=\"heading-anchor\" href=\"#/en/public-api/stages\" aria-label=\"Link to Record separate stages\">#</a></h2><p>CPU order: <code>beginStep</code>, <code>advect</code>, <code>prepareProjection</code>, <code>solvePressure</code>, <code>project</code>, <code>endStep</code>. Check <code>solvePressure</code> before projecting. The Vulkan equivalents are <code>recordBeginStep</code>, <code>recordAdvect</code>, <code>recordPrepareProjection</code>, <code>recordSolvePressure</code>, <code>recordProject</code>, then <code>endStep</code>. Alternatively call <code>step()</code> on CPU or <code>recordStep(cmd)</code> on Vulkan. The host submits the GPU commands and keeps resources alive until completion.</p>\n",
+      "text": "Public headers # Include Main entry points cynfs/core/types.hpp GridDims , SimMode , PressureSolver , SimParams , Status , Result<T> . cynfs/core/cpu_session.hpp CpuSessionDesc , CpuNfsSession::create(desc, model) , step() , staged simulation and field accessors. cynfs/core/scene.hpp Scene presets, sources and obstacles. cynfs/core/format.hpp NfsModel , loadModel , saveModel , serialization. cynfs/train/trainer.hpp generatePressureDataset , trainPressureModel , trainPressureModelCpu , trainPressureModelGpu when enabled, evaluatePressureModel and latent training. cynfs/vk/vk_session.hpp VkNfsSessionCreateInfo , VkNfsSession::create(ctx, info) , recordStep , uploadModel , output buffers. cynfs/vk/shader_source.hpp IShaderBinarySource , SpirvLibrary . shaders/public/cynfs.slang Public Slang module cynfs . CpuNfsSession::create returns Result<CpuNfsSession> ; step() and setSolver(...) return Status . VkNfsSession::create returns Result<VkNfsSession> . Check the result before accessing .value() . Sessions are movable and noncopyable. A model passed by pointer must outlive the session; source and obstacle setters accept spans. Use the public headers for exact overloads and types. Handle errors and start a CPU session # This minimal program advances an empty 16³ domain with the CPU PCG solver and requires no trained model. Link it to cynfs::core . cpp Copy # include \"cynfs/core/cpu_session.hpp\" # include \"cynfs/core/scene.hpp\" int main ( ) { cynfs :: CpuSessionDesc desc { } ; desc . dims = { 16 , 16 , 16 } ; desc . solver = cynfs :: PressureSolver :: Pcg ; auto result = cynfs :: CpuNfsSession :: create ( desc ) ; if ( ! result ) return 1 ; auto & session = result . value ( ) ; const auto status = session . step ( ) ; if ( ! status ) return 2 ; return session . frame ( ) == 1 ? 0 : 3 ; } For neural pressure, load a model with a pressure network, set solver = PressureSolver::Neural and pass its address to create . For latent mode, set mode = SimMode::NeuralLatentFluid and use a model with latent data. A failed operation must be handled before continuing. CRC errors indicate an invalid model file; do not bypass the checks. Record separate stages # CPU order: beginStep , advect , prepareProjection , solvePressure , project , endStep . Check solvePressure before projecting. The Vulkan equivalents are recordBeginStep , recordAdvect , recordPrepareProjection , recordSolvePressure , recordProject , then endStep . Alternatively call step() on CPU or recordStep(cmd) on Vulkan. The host submits the GPU commands and keeps resources alive until completion. #include \"cynfs/core/cpu_session.hpp\" #include \"cynfs/core/scene.hpp\" int main() { cynfs::CpuSessionDesc desc{}; desc.dims = {16, 16, 16}; desc.solver = cynfs::PressureSolver::Pcg; auto result = cynfs::CpuNfsSession::create(desc); if (!result) return 1; auto& session = result.value(); const auto status = session.step(); if (!status) return 2; return session.frame() == 1 ? 0 : 3; }",
+      "headings": [
+        {
+          "id": "headers",
+          "text": "Public headers",
+          "level": 2
+        },
+        {
+          "id": "errors",
+          "text": "Handle errors and start a CPU session",
+          "level": 2
+        },
+        {
+          "id": "stages",
+          "text": "Record separate stages",
+          "level": 2
+        }
+      ],
+      "anchors": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14"
+      ],
+      "searchSections": [
+        {
+          "anchor": "headers",
+          "start": 17,
+          "end": 1192
+        },
+        {
+          "anchor": "errors",
+          "start": 1233,
+          "end": 2150
+        },
+        {
+          "anchor": "stages",
+          "start": 2176,
+          "end": 2582
+        }
+      ],
+      "languages": [
+        "cpp"
+      ],
+      "code": "#include \"cynfs/core/cpu_session.hpp\"\n#include \"cynfs/core/scene.hpp\"\n\nint main() {\n    cynfs::CpuSessionDesc desc{};\n    desc.dims = {16, 16, 16};\n    desc.solver = cynfs::PressureSolver::Pcg;\n    auto result = cynfs::CpuNfsSession::create(desc);\n    if (!result) return 1;\n    auto& session = result.value();\n    const auto status = session.step();\n    if (!status) return 2;\n    return session.frame() == 1 ? 0 : 3;\n}",
+      "assets": [],
+      "links": [],
+      "kind": "guide"
+    },
+    {
+      "id": "results",
+      "title": "Performance and visual results",
+      "description": "Compare solve time, residuals and smoke slices.",
+      "section": "User guide",
+      "order": 7,
+      "revision": "1",
+      "parent": "overview",
+      "locale": "en",
+      "html": "<h2 id=\"measurements\">Reference measurements<a class=\"heading-anchor\" href=\"#/en/results/measurements\" aria-label=\"Link to Reference measurements\">#</a></h2><p>The following measurements accompany the original CyNFS 0.1.0 implementation. They describe the stated machine and scene; reproduce the benchmark on your target before choosing a solver.</p>\n<p>RTX 3090, Windows, release build, scene <code>plume-obstacle</code> (moving cylinder in a rising plume, wind\n0.1), 20 warm-up + 100 timed steps, GPU timestamps. The pressure models were trained by the bench at\n<strong>32³</strong> (4 scenes, 64 PCG problems, 1500 GPU steps each ≈0.4 s) and are used unchanged at 64³ and 128³.\n<em>Residual</em> = ‖A p + d‖ / ‖d‖ after the solve (lower is better), <em>rms div</em> = rms divergence after\nprojection. Reproduce with\n<code>cynfs-bench --steps 100 --warmup 20 --markdown results.md --dump-slices slices</code>.</p>\n<table>\n<thead>\n<tr>\n<th align=\"right\">grid</th>\n<th>method</th>\n<th align=\"right\">ms / step</th>\n<th align=\"right\">pressure ms</th>\n<th align=\"right\">residual</th>\n<th align=\"right\">rms div after</th>\n</tr>\n</thead>\n<tbody><tr>\n<td align=\"right\">32³</td>\n<td>Jacobi-60</td>\n<td align=\"right\">0.186</td>\n<td align=\"right\">0.125</td>\n<td align=\"right\">0.028</td>\n<td align=\"right\">0.0010</td>\n</tr>\n<tr>\n<td align=\"right\">32³</td>\n<td>Jacobi-4</td>\n<td align=\"right\">0.071</td>\n<td align=\"right\">0.010</td>\n<td align=\"right\">0.405</td>\n<td align=\"right\">0.0138</td>\n</tr>\n<tr>\n<td align=\"right\">32³</td>\n<td><strong>CyNFS tiny + 4</strong></td>\n<td align=\"right\">0.133</td>\n<td align=\"right\">0.067</td>\n<td align=\"right\">0.125</td>\n<td align=\"right\">0.0046</td>\n</tr>\n<tr>\n<td align=\"right\">32³</td>\n<td><strong>CyNFS balanced + 4</strong></td>\n<td align=\"right\">0.136</td>\n<td align=\"right\">0.075</td>\n<td align=\"right\">0.118</td>\n<td align=\"right\">0.0043</td>\n</tr>\n<tr>\n<td align=\"right\">32³</td>\n<td>Latent (mode 2)</td>\n<td align=\"right\">0.167</td>\n<td align=\"right\">–</td>\n<td align=\"right\">–</td>\n<td align=\"right\">–</td>\n</tr>\n<tr>\n<td align=\"right\">64³</td>\n<td>Jacobi-60</td>\n<td align=\"right\">0.553</td>\n<td align=\"right\">0.251</td>\n<td align=\"right\">0.067</td>\n<td align=\"right\">0.0028</td>\n</tr>\n<tr>\n<td align=\"right\">64³</td>\n<td>Jacobi-4</td>\n<td align=\"right\">0.325</td>\n<td align=\"right\">0.019</td>\n<td align=\"right\">0.532</td>\n<td align=\"right\">0.0206</td>\n</tr>\n<tr>\n<td align=\"right\">64³</td>\n<td><strong>CyNFS tiny + 4</strong></td>\n<td align=\"right\">0.562</td>\n<td align=\"right\">0.264</td>\n<td align=\"right\">0.172</td>\n<td align=\"right\">0.0069</td>\n</tr>\n<tr>\n<td align=\"right\">64³</td>\n<td><strong>CyNFS balanced + 4</strong></td>\n<td align=\"right\">0.629</td>\n<td align=\"right\">0.328</td>\n<td align=\"right\">0.146</td>\n<td align=\"right\">0.0058</td>\n</tr>\n<tr>\n<td align=\"right\">64³</td>\n<td>Latent (mode 2)</td>\n<td align=\"right\">0.264</td>\n<td align=\"right\">–</td>\n<td align=\"right\">–</td>\n<td align=\"right\">–</td>\n</tr>\n<tr>\n<td align=\"right\">128³</td>\n<td>Jacobi-60</td>\n<td align=\"right\">4.829</td>\n<td align=\"right\">2.554</td>\n<td align=\"right\">0.234</td>\n<td align=\"right\">0.0074</td>\n</tr>\n<tr>\n<td align=\"right\">128³</td>\n<td>Jacobi-4</td>\n<td align=\"right\">2.495</td>\n<td align=\"right\">0.182</td>\n<td align=\"right\">0.640</td>\n<td align=\"right\">0.0285</td>\n</tr>\n<tr>\n<td align=\"right\">128³</td>\n<td><strong>CyNFS tiny + 4</strong></td>\n<td align=\"right\">4.141</td>\n<td align=\"right\"><strong>1.850</strong></td>\n<td align=\"right\">0.293</td>\n<td align=\"right\">0.0091</td>\n</tr>\n<tr>\n<td align=\"right\">128³</td>\n<td><strong>CyNFS balanced + 4</strong></td>\n<td align=\"right\">4.556</td>\n<td align=\"right\">2.276</td>\n<td align=\"right\"><strong>0.247</strong></td>\n<td align=\"right\">0.0076</td>\n</tr>\n<tr>\n<td align=\"right\">128³</td>\n<td>Latent (mode 2)</td>\n<td align=\"right\">0.277</td>\n<td align=\"right\">–</td>\n<td align=\"right\">–</td>\n<td align=\"right\">–</td>\n</tr>\n</tbody></table>\n<p>Inline path (fused <code>cynnlEvalInline</code>), pressure ms: 0.18 / 0.27 (32³), 0.93 / 1.35 (64³),\n7.05 / 10.31 (128³) for tiny / balanced — same residuals as the batch path.</p>\n<p>Neural pressure breakdown at 128³ (tiny, batch): pyramid 0.07 ms, features 0.84 ms, inference\n0.72 ms, scatter 0.03 ms, 4 polish sweeps 0.18 ms.</p>\n<p><strong>Reading the numbers honestly</strong></p>\n<ul>\n<li>On the same budget of 4 Jacobi sweeps, the prediction cuts the residual by 2.2–3.6× and the rms\ndivergence by 3–3.7×.</li>\n<li>Against Jacobi-60 the neural solve is <strong>cheaper at 128³</strong> (1.85 vs 2.55 ms, balanced 2.28 ms) with a\nresidual close to it (0.25 vs 0.23 for balanced). At 32³–64³ Jacobi-60 is 2–4× more accurate for a\ncost that is equal (64³) or only 2× higher (32³, 0.13 vs 0.07 ms): on small grids 60 sweeps\nconverge well and fixed costs dominate.</li>\n<li>A model trained at 32³ generalises to 64³ / 128³ without retraining (the features are normalised\nand resolution-independent), but the error grows with resolution like that of any fixed-cost solver.</li>\n<li>Without polish the prediction alone leaves a residual of ≈0.68 at 64³: the network gives the\nlow-frequency structure, the polish sweeps remove the high-frequency error. 2–4 sweeps are part of\nthe method, not an option.</li>\n<li>The latent mode (K = 32, 16³ latent grid) costs 0.17–0.28 ms per step at any output resolution,\nunder the 0.3 ms target, with at best the detail of its 16³ latent grid (free-rollout density error\n≈0.6 relative on a training scene: plausible motion, not an accurate trajectory).</li>\n</ul>\n<p><strong>Slices</strong> (<code>--dump-slices</code>, 64³, 150 steps, z = 32): <code>gt_smoke_60jac.ppm</code>, <code>jacobi_4_only.ppm</code>,\n<code>cynfs_pressure_4polish.ppm</code> and <code>divergence_heatmap.ppm</code> (|div| after projection from the same <code>u*</code>,\nsame colour scale: Jacobi-4 | CyNFS + 4 | Jacobi-60). Divergence max / rms after projection:</p>\n<table>\n<thead>\n<tr>\n<th></th>\n<th align=\"right\">Jacobi-4</th>\n<th align=\"right\">CyNFS + 4</th>\n<th align=\"right\">Jacobi-60</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>max |div|</td>\n<td align=\"right\">0.356</td>\n<td align=\"right\">0.163</td>\n<td align=\"right\">0.045</td>\n</tr>\n<tr>\n<td>rms div</td>\n<td align=\"right\">0.0098</td>\n<td align=\"right\">0.0059</td>\n<td align=\"right\">0.0029</td>\n</tr>\n<tr>\n<td>smoke mass after 150 steps</td>\n<td align=\"right\">6482</td>\n<td align=\"right\">6986</td>\n<td align=\"right\">7715</td>\n</tr>\n</tbody></table>\n<h2 id=\"smoke\">Smoke slice<a class=\"heading-anchor\" href=\"#/en/results/smoke\" aria-label=\"Link to Smoke slice\">#</a></h2><p>Real benchmark output: the neural pressure model followed by four Jacobi sweeps, a 64³ grid after 150 steps, central Z slice. This is a slice of the density field rather than a volume renderer.</p>\n<figure data-cydoc-module=\"image\" data-cydoc-id=\"smoke-slice\" data-config=\"{&quot;id&quot;:&quot;smoke-slice&quot;,&quot;src&quot;:&quot;assets/neural-pressure.png&quot;,&quot;alt&quot;:&quot;Central density slice of a rising plume around an obstacle, neural pressure with four Jacobi sweeps&quot;,&quot;controls&quot;:&quot;minimal&quot;}\"><img src=\"assets/neural-pressure.png\" alt=\"Central density slice of a rising plume around an obstacle, neural pressure with four Jacobi sweeps\" loading=\"lazy\" decoding=\"async\"></figure><h2 id=\"divergence\">Divergence comparison<a class=\"heading-anchor\" href=\"#/en/results/divergence\" aria-label=\"Link to Divergence comparison\">#</a></h2><p>The same intermediate velocity and color scale, from left to right: Jacobi-4, CyNFS + 4, Jacobi-60. Brighter regions indicate larger absolute divergence.</p>\n<figure data-cydoc-module=\"image\" data-cydoc-id=\"divergence-slice\" data-config=\"{&quot;id&quot;:&quot;divergence-slice&quot;,&quot;src&quot;:&quot;assets/divergence-comparison.png&quot;,&quot;alt&quot;:&quot;Absolute divergence comparison: Jacobi-4, CyNFS plus four sweeps, Jacobi-60&quot;,&quot;controls&quot;:&quot;minimal&quot;}\"><img src=\"assets/divergence-comparison.png\" alt=\"Absolute divergence comparison: Jacobi-4, CyNFS plus four sweeps, Jacobi-60\" loading=\"lazy\" decoding=\"async\"></figure>",
+      "text": "Reference measurements # The following measurements accompany the original CyNFS 0.1.0 implementation. They describe the stated machine and scene; reproduce the benchmark on your target before choosing a solver. RTX 3090, Windows, release build, scene plume-obstacle (moving cylinder in a rising plume, wind 0.1), 20 warm-up + 100 timed steps, GPU timestamps. The pressure models were trained by the bench at 32³ (4 scenes, 64 PCG problems, 1500 GPU steps each ≈0.4 s) and are used unchanged at 64³ and 128³. Residual = ‖A p + d‖ / ‖d‖ after the solve (lower is better), rms div = rms divergence after projection. Reproduce with cynfs-bench --steps 100 --warmup 20 --markdown results.md --dump-slices slices . grid method ms / step pressure ms residual rms div after 32³ Jacobi-60 0.186 0.125 0.028 0.0010 32³ Jacobi-4 0.071 0.010 0.405 0.0138 32³ CyNFS tiny + 4 0.133 0.067 0.125 0.0046 32³ CyNFS balanced + 4 0.136 0.075 0.118 0.0043 32³ Latent (mode 2) 0.167 – – – 64³ Jacobi-60 0.553 0.251 0.067 0.0028 64³ Jacobi-4 0.325 0.019 0.532 0.0206 64³ CyNFS tiny + 4 0.562 0.264 0.172 0.0069 64³ CyNFS balanced + 4 0.629 0.328 0.146 0.0058 64³ Latent (mode 2) 0.264 – – – 128³ Jacobi-60 4.829 2.554 0.234 0.0074 128³ Jacobi-4 2.495 0.182 0.640 0.0285 128³ CyNFS tiny + 4 4.141 1.850 0.293 0.0091 128³ CyNFS balanced + 4 4.556 2.276 0.247 0.0076 128³ Latent (mode 2) 0.277 – – – Inline path (fused cynnlEvalInline ), pressure ms: 0.18 / 0.27 (32³), 0.93 / 1.35 (64³), 7.05 / 10.31 (128³) for tiny / balanced — same residuals as the batch path. Neural pressure breakdown at 128³ (tiny, batch): pyramid 0.07 ms, features 0.84 ms, inference 0.72 ms, scatter 0.03 ms, 4 polish sweeps 0.18 ms. Reading the numbers honestly On the same budget of 4 Jacobi sweeps, the prediction cuts the residual by 2.2–3.6× and the rms divergence by 3–3.7×. Against Jacobi-60 the neural solve is cheaper at 128³ (1.85 vs 2.55 ms, balanced 2.28 ms) with a residual close to it (0.25 vs 0.23 for balanced). At 32³–64³ Jacobi-60 is 2–4× more accurate for a cost that is equal (64³) or only 2× higher (32³, 0.13 vs 0.07 ms): on small grids 60 sweeps converge well and fixed costs dominate. A model trained at 32³ generalises to 64³ / 128³ without retraining (the features are normalised and resolution-independent), but the error grows with resolution like that of any fixed-cost solver. Without polish the prediction alone leaves a residual of ≈0.68 at 64³: the network gives the low-frequency structure, the polish sweeps remove the high-frequency error. 2–4 sweeps are part of the method, not an option. The latent mode (K = 32, 16³ latent grid) costs 0.17–0.28 ms per step at any output resolution, under the 0.3 ms target, with at best the detail of its 16³ latent grid (free-rollout density error ≈0.6 relative on a training scene: plausible motion, not an accurate trajectory). Slices ( --dump-slices , 64³, 150 steps, z = 32): gt_smoke_60jac.ppm , jacobi_4_only.ppm , cynfs_pressure_4polish.ppm and divergence_heatmap.ppm (|div| after projection from the same u* , same colour scale: Jacobi-4 | CyNFS + 4 | Jacobi-60). Divergence max / rms after projection: Jacobi-4 CyNFS + 4 Jacobi-60 max |div| 0.356 0.163 0.045 rms div 0.0098 0.0059 0.0029 smoke mass after 150 steps 6482 6986 7715 Smoke slice # Real benchmark output: the neural pressure model followed by four Jacobi sweeps, a 64³ grid after 150 steps, central Z slice. This is a slice of the density field rather than a volume renderer. Divergence comparison # The same intermediate velocity and color scale, from left to right: Jacobi-4, CyNFS + 4, Jacobi-60. Brighter regions indicate larger absolute divergence.",
+      "headings": [
+        {
+          "id": "measurements",
+          "text": "Reference measurements",
+          "level": 2
+        },
+        {
+          "id": "smoke",
+          "text": "Smoke slice",
+          "level": 2
+        },
+        {
+          "id": "divergence",
+          "text": "Divergence comparison",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "searchSections": [
+        {
+          "anchor": "measurements",
+          "start": 25,
+          "end": 3263
+        },
+        {
+          "anchor": "smoke",
+          "start": 3278,
+          "end": 3471
+        },
+        {
+          "anchor": "divergence",
+          "start": 3496,
+          "end": 3649
+        }
+      ],
+      "languages": [],
+      "code": "",
+      "assets": [
+        "assets/neural-pressure.png",
+        "assets/divergence-comparison.png"
+      ],
+      "links": [],
+      "kind": "guide"
+    },
+    {
+      "id": "training",
+      "title": "Train pressure and latent models",
+      "description": "Generate reference data and train with CPU or Vulkan.",
+      "section": "User guide",
+      "order": 4,
+      "revision": "1",
+      "parent": "overview",
+      "locale": "en",
+      "html": "<h2 id=\"train\">Train a model<a class=\"heading-anchor\" href=\"#/en/training/train\" aria-label=\"Link to Train a model\">#</a></h2><div class=\"code-block\"><div class=\"code-toolbar\"><span>text</span><button type=\"button\" data-copy-code>Copy</button></div><pre><code class=\"language-text\"><span class=\"code-line\" id=\"L1\" data-line=\"1\">cynfs-train --backend auto|gpu|cpu   --mode pressure|latent|both   --preset tiny|balanced</span><span class=\"code-line\" id=\"L2\" data-line=\"2\">            --grid N --scenes plume,obstacle,plume-obstacle --sim-steps N --sample-every N</span><span class=\"code-line\" id=\"L3\" data-line=\"3\">            --steps N --batch N --lr F --lambda F --polish N</span><span class=\"code-line\" id=\"L4\" data-line=\"4\">            --latent-grid N --latent-dim K --latent-frames N --latent-steps N</span><span class=\"code-line\" id=\"L5\" data-line=\"5\">            --in FILE --out FILE</span></code></pre></div><p><strong>Dataset</strong> — scenes are simulated with the PCG solver; every <code>sample-every</code> steps the projection\nproblem (<code>d</code>, solid field, stencil, PCG pressure) is stored.</p>\n<p><strong>Loss</strong> (per cell, <code>n_f</code> fluid cells, network output <code>q</code>, normalised target <code>q_GT = p_PCG / (s K)</code>):</p>\n<div class=\"code-block\"><div class=\"code-toolbar\"><span>text</span><button type=\"button\" data-copy-code>Copy</button></div><pre><code class=\"language-text\"><span class=\"code-line\" id=\"code-2-L1\" data-line=\"1\">r    = d / s + K · A q                       (normalised divergence left after projection)</span><span class=\"code-line\" id=\"code-2-L2\" data-line=\"2\">L    = w_L2 / n_f · Σ (q − q_GT)²  +  λ / n_f · Σ r²</span><span class=\"code-line\" id=\"code-2-L3\" data-line=\"3\">∂L/∂q = 2 w_L2 / n_f · (q − q_GT)  +  2 λ K / n_f · Aᵀ r     (A symmetric)</span></code></pre></div><p>The gradient is verified against central finite differences in double precision\n(<code>tests/cpu/test_loss_grad.cpp</code>). Training samples a batch of cells per step\n(<code>batchCell(seed, i, N)</code>, PCG hash, identical on CPU and GPU) and passes <code>∂L/∂q</code> to CyNNL as an\nexternal-loss host/device gradient:</p>\n<ul>\n<li><strong>CPU</strong>: <code>CpuNetwork</code> forward/backward with external gradients.</li>\n<li><strong>GPU</strong>: Split Forward/Backward — per sample the features kernel, <code>recordInfer</code> of the full grid,\ntwo loss/gradient passes (<code>A q</code>, then <code>Aᵀ r</code> + partial loss sums), a gather of the batch rows, then\n<code>recordTrainForward</code> + <code>recordTrainBackward(gradScale = N/B)</code>. 1500 steps at 32³ take ≈0.4 s on an\nRTX 3090 (≈10 s on the CPU). Same initial weights and batches as the CPU trainer: the first loss\nagrees within 2 %.</li>\n</ul>\n<p>The <strong>latent model</strong> is trained on simulated frames of the scenes: PCA, then the stepper on\nconsecutive latent pairs (L2); the report includes the PCA reconstruction error and the error of a free\nrollout of the first training scene (relative, on density).</p>\n",
+      "text": "Train a model # text Copy cynfs-train --backend auto|gpu|cpu --mode pressure|latent|both --preset tiny|balanced --grid N --scenes plume,obstacle,plume-obstacle --sim-steps N --sample-every N --steps N --batch N --lr F --lambda F --polish N --latent-grid N --latent-dim K --latent-frames N --latent-steps N --in FILE --out FILE Dataset — scenes are simulated with the PCG solver; every sample-every steps the projection problem ( d , solid field, stencil, PCG pressure) is stored. Loss (per cell, n_f fluid cells, network output q , normalised target q_GT = p_PCG / (s K) ): text Copy r = d / s + K · A q (normalised divergence left after projection) L = w_L2 / n_f · Σ (q − q_GT)² + λ / n_f · Σ r² ∂L/∂q = 2 w_L2 / n_f · (q − q_GT) + 2 λ K / n_f · Aᵀ r (A symmetric) The gradient is verified against central finite differences in double precision ( tests/cpu/test_loss_grad.cpp ). Training samples a batch of cells per step ( batchCell(seed, i, N) , PCG hash, identical on CPU and GPU) and passes ∂L/∂q to CyNNL as an external-loss host/device gradient: CPU : CpuNetwork forward/backward with external gradients. GPU : Split Forward/Backward — per sample the features kernel, recordInfer of the full grid, two loss/gradient passes ( A q , then Aᵀ r + partial loss sums), a gather of the batch rows, then recordTrainForward + recordTrainBackward(gradScale = N/B) . 1500 steps at 32³ take ≈0.4 s on an RTX 3090 (≈10 s on the CPU). Same initial weights and batches as the CPU trainer: the first loss agrees within 2 %. The latent model is trained on simulated frames of the scenes: PCA, then the stepper on consecutive latent pairs (L2); the report includes the PCA reconstruction error and the error of a free rollout of the first training scene (relative, on density). cynfs-train --backend auto|gpu|cpu --mode pressure|latent|both --preset tiny|balanced --grid N --scenes plume,obstacle,plume-obstacle --sim-steps N --sample-every N --steps N --batch N --lr F --lambda F --polish N --latent-grid N --latent-dim K --latent-frames N --latent-steps N --in FILE --out FILE r = d / s + K · A q (normalised divergence left after projection) L = w_L2 / n_f · Σ (q − q_GT)² + λ / n_f · Σ r² ∂L/∂q = 2 w_L2 / n_f · (q − q_GT) + 2 λ K / n_f · Aᵀ r (A symmetric)",
+      "headings": [
+        {
+          "id": "train",
+          "text": "Train a model",
+          "level": 2
+        }
+      ],
+      "anchors": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "code-2-L1",
+        "code-2-L2",
+        "code-2-L3"
+      ],
+      "searchSections": [
+        {
+          "anchor": "train",
+          "start": 16,
+          "end": 1767
+        }
+      ],
+      "languages": [
+        "text"
+      ],
+      "code": "cynfs-train --backend auto|gpu|cpu   --mode pressure|latent|both   --preset tiny|balanced\n            --grid N --scenes plume,obstacle,plume-obstacle --sim-steps N --sample-every N\n            --steps N --batch N --lr F --lambda F --polish N\n            --latent-grid N --latent-dim K --latent-frames N --latent-steps N\n            --in FILE --out FILE\nr    = d / s + K · A q                       (normalised divergence left after projection)\nL    = w_L2 / n_f · Σ (q − q_GT)²  +  λ / n_f · Σ r²\n∂L/∂q = 2 w_L2 / n_f · (q − q_GT)  +  2 λ K / n_f · Aᵀ r     (A symmetric)",
+      "assets": [],
+      "links": [],
+      "kind": "guide"
+    },
+    {
+      "id": "troubleshooting",
+      "title": "Troubleshooting",
+      "description": "Resolve build, model-loading and simulation problems.",
+      "section": "User guide",
+      "order": 9,
+      "revision": "1",
+      "parent": "getting-started",
+      "locale": "en",
+      "html": "<h2 id=\"symptoms\">Resolve a problem<a class=\"heading-anchor\" href=\"#/en/troubleshooting/symptoms\" aria-label=\"Link to Resolve a problem\">#</a></h2><table>\n<thead>\n<tr>\n<th>Symptom</th>\n<th>Check and remedy</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>CMake cannot find CyNNL</td>\n<td>Put the CyNNL ≥ 0.4.0 checkout in <code>../CyNNL</code>, pass <code>-DCYNNL_DIR=...</code>, or use an installed package with <code>-DCYNFS_USE_INSTALLED_CYNNL=ON</code>.</td>\n</tr>\n<tr>\n<td>No Vulkan SDK/device available</td>\n<td>Select <code>cpu-release</code> or configure <code>-DCYNFS_ENABLE_VULKAN=OFF</code>. Vulkan and Slang are optional for the CPU library.</td>\n</tr>\n<tr>\n<td><code>slangc</code> is missing</td>\n<td>Set <code>CYNNL_SLANGC_PATH</code> to an existing compiler or configure the SDK resolution described in the build guide.</td>\n</tr>\n<tr>\n<td>Header edits do not rebuild on MSVC/Ninja</td>\n<td>Set <code>VSLANG=1033</code> before configuring and building; reconfigure in a fresh build directory if stale objects remain.</td>\n</tr>\n<tr>\n<td>A neural session cannot be created</td>\n<td>Check the model load result and whether the file contains the pressure or latent model required by the selected mode. Keep the model alive.</td>\n</tr>\n<tr>\n<td><code>ChecksumMismatch</code> while loading</td>\n<td>Obtain or save a valid <code>.cynfs</code> file; do not edit the binary or skip CRC verification.</td>\n</tr>\n<tr>\n<td>GPU rejects PCG</td>\n<td>Use Jacobi, Red-Black Gauss-Seidel or neural pressure on GPU. PCG is CPU-only.</td>\n</tr>\n<tr>\n<td>Neural pressure is slow or memory is high</td>\n<td>Prefer <code>Batch</code> for throughput. Its feature scratch scales with cell count; <code>Inline</code> reduces scratch but is slower on the reference RTX 3090.</td>\n</tr>\n<tr>\n<td>Smoke drifts or loses mass</td>\n<td>Check boundaries, sources, solver residual and Jacobi polish count. Advection is not mass-conservative. A neural prediction needs 2–4 polish sweeps.</td>\n</tr>\n<tr>\n<td>Latent output differs from the intended motion</td>\n<td>Use training scenes close to the desired controls and increase the latent resolution/dimension within supported limits. This mode is an approximation rather than a physical reference.</td>\n</tr>\n</tbody></table>\n<p>See <a href=\"#/en/overview/limitations\">known limitations</a> and <a href=\"#/en/results/measurements\">solver measurements</a> when choosing a quality budget.</p>\n",
+      "text": "Resolve a problem # Symptom Check and remedy CMake cannot find CyNNL Put the CyNNL ≥ 0.4.0 checkout in ../CyNNL , pass -DCYNNL_DIR=... , or use an installed package with -DCYNFS_USE_INSTALLED_CYNNL=ON . No Vulkan SDK/device available Select cpu-release or configure -DCYNFS_ENABLE_VULKAN=OFF . Vulkan and Slang are optional for the CPU library. slangc is missing Set CYNNL_SLANGC_PATH to an existing compiler or configure the SDK resolution described in the build guide. Header edits do not rebuild on MSVC/Ninja Set VSLANG=1033 before configuring and building; reconfigure in a fresh build directory if stale objects remain. A neural session cannot be created Check the model load result and whether the file contains the pressure or latent model required by the selected mode. Keep the model alive. ChecksumMismatch while loading Obtain or save a valid .cynfs file; do not edit the binary or skip CRC verification. GPU rejects PCG Use Jacobi, Red-Black Gauss-Seidel or neural pressure on GPU. PCG is CPU-only. Neural pressure is slow or memory is high Prefer Batch for throughput. Its feature scratch scales with cell count; Inline reduces scratch but is slower on the reference RTX 3090. Smoke drifts or loses mass Check boundaries, sources, solver residual and Jacobi polish count. Advection is not mass-conservative. A neural prediction needs 2–4 polish sweeps. Latent output differs from the intended motion Use training scenes close to the desired controls and increase the latent resolution/dimension within supported limits. This mode is an approximation rather than a physical reference. See known limitations and solver measurements when choosing a quality budget.",
+      "headings": [
+        {
+          "id": "symptoms",
+          "text": "Resolve a problem",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "searchSections": [
+        {
+          "anchor": "symptoms",
+          "start": 20,
+          "end": 1675
+        }
+      ],
+      "languages": [],
+      "code": "",
+      "assets": [],
+      "links": [
+        "#/en/overview/limitations",
+        "#/en/results/measurements"
+      ],
+      "kind": "guide"
+    },
+    {
+      "id": "getting-started",
+      "title": "Compiler et démarrer",
+      "description": "Compiler la bibliothèque, entraîner un modèle et créer une session.",
+      "section": "Guide utilisateur",
+      "order": 1,
+      "sourceRevision": "1",
+      "parent": "overview",
+      "locale": "fr",
+      "html": "<h2 id=\"build\">Compiler<a class=\"heading-anchor\" href=\"#/fr/getting-started/build\" aria-label=\"Lien vers Compiler\">#</a></h2><p>Prérequis : CMake ≥ 3.23, Ninja, un compilateur C++20 (MSVC 2022, GCC ≥ 12 ou Clang ≥ 16) et les sources de CyNNL 0.4.0 à côté du dépôt, dans <code>../CyNNL</code>. Un autre emplacement se configure avec <code>-DCYNNL_DIR=...</code>. Pour un paquet installé, utiliser <code>-DCYNFS_USE_INSTALLED_CYNNL=ON</code>.</p>\n<p>La compilation Vulkan demande aussi les en-têtes et le chargeur Vulkan. CyNNL résout <code>slangc</code> via <code>cynnl_resolve_slangc()</code> : <code>CYNNL_SLANGC_PATH</code>, outils Cyngine, <code>VULKAN_SDK</code>, <code>SLANG_ROOT</code> ou téléchargement.</p>\n<div class=\"code-block\"><div class=\"code-toolbar\"><span>powershell</span><button type=\"button\" data-copy-code>Copier</button></div><pre><code class=\"language-powershell\"><span class=\"code-line\" id=\"L1\" data-line=\"1\">cmake --preset cpu-release</span><span class=\"code-line\" id=\"L2\" data-line=\"2\">cmake --build --preset cpu-release</span><span class=\"code-line\" id=\"L3\" data-line=\"3\">ctest --preset cpu-release</span><span class=\"code-line\" id=\"L4\" data-line=\"4\"> </span><span class=\"code-line\" id=\"L5\" data-line=\"5\">cmake --preset vk-release</span><span class=\"code-line\" id=\"L6\" data-line=\"6\">cmake --build --preset vk-release</span><span class=\"code-line\" id=\"L7\" data-line=\"7\">ctest --preset vk-release</span></code></pre></div><table>\n<thead>\n<tr>\n<th>Option</th>\n<th>Défaut</th>\n<th>Rôle</th>\n</tr>\n</thead>\n<tbody><tr>\n<td><code>CYNFS_ENABLE_VULKAN</code></td>\n<td><code>ON</code></td>\n<td>Compile <code>cynfs_vk</code>. <code>OFF</code> produit une configuration CPU sans Vulkan.</td>\n</tr>\n<tr>\n<td><code>CYNFS_EMBED_SPIRV</code></td>\n<td><code>ON</code></td>\n<td>Embarque les programmes SPIR-V ; sinon <code>SpirvLibrary</code> charge les fichiers <code>.spv</code>.</td>\n</tr>\n<tr>\n<td><code>CYNFS_BUILD_TRAINER_CLI</code>, <code>CYNFS_BUILD_TESTS</code>, <code>CYNFS_BUILD_BENCHMARKS</code></td>\n<td>Projet principal</td>\n<td>Active les cibles facultatives.</td>\n</tr>\n<tr>\n<td><code>CYNFS_WARNINGS_AS_ERRORS</code></td>\n<td><code>OFF</code></td>\n<td>Active <code>/WX</code> ou <code>-Werror</code>.</td>\n</tr>\n<tr>\n<td><code>CYNFS_INSTALL</code></td>\n<td><code>OFF</code></td>\n<td>Installe les bibliothèques et <code>CyNFSConfig.cmake</code> ; demande un CyNNL installé.</td>\n</tr>\n</tbody></table>\n<p>Avec MSVC dans une autre langue que l’anglais et Ninja, définir <code>VSLANG=1033</code> dans l’environnement de compilation. Les messages <code>/showIncludes</code> localisés peuvent empêcher Ninja de suivre les dépendances d’en-têtes, puis laisser des objets périmés.</p>\n<h2 id=\"first-session\">Premier modèle et première session<a class=\"heading-anchor\" href=\"#/fr/getting-started/first-session\" aria-label=\"Lien vers Premier modèle et première session\">#</a></h2><p>Entraîner un modèle ; <code>auto</code> utilise le GPU lorsqu’il est disponible, sinon le CPU :</p>\n<div class=\"code-block\"><div class=\"code-toolbar\"><span>powershell</span><button type=\"button\" data-copy-code>Copier</button></div><pre><code class=\"language-powershell\"><span class=\"code-line\" id=\"code-2-L1\" data-line=\"1\">.\build\u000bk-release\\cynfs-train.exe --mode both --preset tiny --grid 32 --steps 1500 --out smoke.cynfs</span></code></pre></div><p>Dans une application Vulkan existante :</p>\n<div class=\"code-block\"><div class=\"code-toolbar\"><span>cpp</span><button type=\"button\" data-copy-code>Copier</button></div><pre><code class=\"language-cpp\"><span class=\"code-line\" id=\"code-3-L1\" data-line=\"1\"><span class=\"token macro property\"><span class=\"token directive-hash\">#</span><span class=\"token directive keyword\">include</span> <span class=\"token string\">\"cynfs/vk/vk_session.hpp\"</span></span></span><span class=\"code-line\" id=\"code-3-L2\" data-line=\"2\"><span class=\"token macro property\"><span class=\"token directive-hash\">#</span><span class=\"token directive keyword\">include</span> <span class=\"token string\">\"cynfs/core/scene.hpp\"</span></span></span><span class=\"code-line\" id=\"code-3-L3\" data-line=\"3\"> </span><span class=\"code-line\" id=\"code-3-L4\" data-line=\"4\"><span class=\"token keyword\">auto</span> model <span class=\"token operator\">=</span> cynfs<span class=\"token double-colon punctuation\">::</span><span class=\"token function\">loadModel</span><span class=\"token punctuation\">(</span><span class=\"token string\">\"smoke.cynfs\"</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L5\" data-line=\"5\"><span class=\"token comment\">// Vérifier model ; créer ctx depuis le périphérique du moteur.</span></span><span class=\"code-line\" id=\"code-3-L6\" data-line=\"6\">cynfs<span class=\"token double-colon punctuation\">::</span>vk<span class=\"token double-colon punctuation\">::</span>VkNfsSessionCreateInfo ci<span class=\"token punctuation\">{</span><span class=\"token punctuation\">}</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L7\" data-line=\"7\">ci<span class=\"token punctuation\">.</span>dims <span class=\"token operator\">=</span> <span class=\"token punctuation\">{</span><span class=\"token number\">128</span><span class=\"token punctuation\">,</span> <span class=\"token number\">128</span><span class=\"token punctuation\">,</span> <span class=\"token number\">128</span><span class=\"token punctuation\">}</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L8\" data-line=\"8\">ci<span class=\"token punctuation\">.</span>mode <span class=\"token operator\">=</span> cynfs<span class=\"token double-colon punctuation\">::</span>SimMode<span class=\"token double-colon punctuation\">::</span>NeuralPressureProjection<span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L9\" data-line=\"9\">ci<span class=\"token punctuation\">.</span>solver <span class=\"token operator\">=</span> cynfs<span class=\"token double-colon punctuation\">::</span>PressureSolver<span class=\"token double-colon punctuation\">::</span>Neural<span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L10\" data-line=\"10\">ci<span class=\"token punctuation\">.</span>polishIterations <span class=\"token operator\">=</span> <span class=\"token number\">4</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L11\" data-line=\"11\">ci<span class=\"token punctuation\">.</span>model <span class=\"token operator\">=</span> <span class=\"token operator\">&amp;</span>model<span class=\"token punctuation\">.</span><span class=\"token function\">value</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L12\" data-line=\"12\"><span class=\"token keyword\">auto</span> session <span class=\"token operator\">=</span> cynfs<span class=\"token double-colon punctuation\">::</span>vk<span class=\"token double-colon punctuation\">::</span><span class=\"token class-name\">VkNfsSession</span><span class=\"token double-colon punctuation\">::</span><span class=\"token function\">create</span><span class=\"token punctuation\">(</span>ctx<span class=\"token punctuation\">,</span> ci<span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L13\" data-line=\"13\"><span class=\"token comment\">// Vérifier session et chaque Status avant de poursuivre.</span></span><span class=\"code-line\" id=\"code-3-L14\" data-line=\"14\">session<span class=\"token punctuation\">.</span><span class=\"token function\">value</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">.</span><span class=\"token function\">uploadModel</span><span class=\"token punctuation\">(</span>queue<span class=\"token punctuation\">,</span> commandPool<span class=\"token punctuation\">,</span> model<span class=\"token punctuation\">.</span><span class=\"token function\">value</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L15\" data-line=\"15\">session<span class=\"token punctuation\">.</span><span class=\"token function\">value</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">.</span><span class=\"token function\">setSources</span><span class=\"token punctuation\">(</span>sources<span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L16\" data-line=\"16\">session<span class=\"token punctuation\">.</span><span class=\"token function\">value</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">.</span><span class=\"token function\">setObstacles</span><span class=\"token punctuation\">(</span>obstacles<span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"code-3-L17\" data-line=\"17\">session<span class=\"token punctuation\">.</span><span class=\"token function\">value</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">.</span><span class=\"token function\">recordStep</span><span class=\"token punctuation\">(</span>cmd<span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span></code></pre></div><p>Cet extrait suppose que <code>ctx</code>, <code>queue</code>, <code>commandPool</code>, <code>cmd</code>, <code>sources</code> et <code>obstacles</code> sont fournis par le moteur. Lire directement les tampons <code>densityBuffer()</code> et de vitesse pour le rendu. Le modèle doit rester vivant pendant toute la session. Le <a href=\"#/fr/public-api/errors\">guide API</a> donne un exemple CPU complet avec vérification des erreurs. Sur CPU, créer <code>CpuNfsSession</code> puis appeler <code>step()</code>.</p>\n",
+      "text": "Compiler # Prérequis : CMake ≥ 3.23, Ninja, un compilateur C++20 (MSVC 2022, GCC ≥ 12 ou Clang ≥ 16) et les sources de CyNNL 0.4.0 à côté du dépôt, dans ../CyNNL . Un autre emplacement se configure avec -DCYNNL_DIR=... . Pour un paquet installé, utiliser -DCYNFS_USE_INSTALLED_CYNNL=ON . La compilation Vulkan demande aussi les en-têtes et le chargeur Vulkan. CyNNL résout slangc via cynnl_resolve_slangc() : CYNNL_SLANGC_PATH , outils Cyngine, VULKAN_SDK , SLANG_ROOT ou téléchargement. powershell Copier cmake --preset cpu-release cmake --build --preset cpu-release ctest --preset cpu-release cmake --preset vk-release cmake --build --preset vk-release ctest --preset vk-release Option Défaut Rôle CYNFS_ENABLE_VULKAN ON Compile cynfs_vk . OFF produit une configuration CPU sans Vulkan. CYNFS_EMBED_SPIRV ON Embarque les programmes SPIR-V ; sinon SpirvLibrary charge les fichiers .spv . CYNFS_BUILD_TRAINER_CLI , CYNFS_BUILD_TESTS , CYNFS_BUILD_BENCHMARKS Projet principal Active les cibles facultatives. CYNFS_WARNINGS_AS_ERRORS OFF Active /WX ou -Werror . CYNFS_INSTALL OFF Installe les bibliothèques et CyNFSConfig.cmake ; demande un CyNNL installé. Avec MSVC dans une autre langue que l’anglais et Ninja, définir VSLANG=1033 dans l’environnement de compilation. Les messages /showIncludes localisés peuvent empêcher Ninja de suivre les dépendances d’en-têtes, puis laisser des objets périmés. Premier modèle et première session # Entraîner un modèle ; auto utilise le GPU lorsqu’il est disponible, sinon le CPU : powershell Copier .\build k-release\\cynfs-train.exe --mode both --preset tiny --grid 32 --steps 1500 --out smoke.cynfs Dans une application Vulkan existante : cpp Copier # include \"cynfs/vk/vk_session.hpp\" # include \"cynfs/core/scene.hpp\" auto model = cynfs :: loadModel ( \"smoke.cynfs\" ) ; // Vérifier model ; créer ctx depuis le périphérique du moteur. cynfs :: vk :: VkNfsSessionCreateInfo ci { } ; ci . dims = { 128 , 128 , 128 } ; ci . mode = cynfs :: SimMode :: NeuralPressureProjection ; ci . solver = cynfs :: PressureSolver :: Neural ; ci . polishIterations = 4 ; ci . model = & model . value ( ) ; auto session = cynfs :: vk :: VkNfsSession :: create ( ctx , ci ) ; // Vérifier session et chaque Status avant de poursuivre. session . value ( ) . uploadModel ( queue , commandPool , model . value ( ) ) ; session . value ( ) . setSources ( sources ) ; session . value ( ) . setObstacles ( obstacles ) ; session . value ( ) . recordStep ( cmd ) ; Cet extrait suppose que ctx , queue , commandPool , cmd , sources et obstacles sont fournis par le moteur. Lire directement les tampons densityBuffer() et de vitesse pour le rendu. Le modèle doit rester vivant pendant toute la session. Le guide API donne un exemple CPU complet avec vérification des erreurs. Sur CPU, créer CpuNfsSession puis appeler step() . cmake --preset cpu-release cmake --build --preset cpu-release ctest --preset cpu-release cmake --preset vk-release cmake --build --preset vk-release ctest --preset vk-release .\build k-release\\cynfs-train.exe --mode both --preset tiny --grid 32 --steps 1500 --out smoke.cynfs #include \"cynfs/vk/vk_session.hpp\" #include \"cynfs/core/scene.hpp\" auto model = cynfs::loadModel(\"smoke.cynfs\"); // Vérifier model ; créer ctx depuis le périphérique du moteur. cynfs::vk::VkNfsSessionCreateInfo ci{}; ci.dims = {128, 128, 128}; ci.mode = cynfs::SimMode::NeuralPressureProjection; ci.solver = cynfs::PressureSolver::Neural; ci.polishIterations = 4; ci.model = &model.value(); auto session = cynfs::vk::VkNfsSession::create(ctx, ci); // Vérifier session et chaque Status avant de poursuivre. session.value().uploadModel(queue, commandPool, model.value()); session.value().setSources(sources); session.value().setObstacles(obstacles); session.value().recordStep(cmd);",
+      "headings": [
+        {
+          "id": "build",
+          "text": "Compiler",
+          "level": 2
+        },
+        {
+          "id": "first-session",
+          "text": "Premier modèle et première session",
+          "level": 2
+        }
+      ],
+      "anchors": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "code-2-L1",
+        "code-3-L1",
+        "code-3-L2",
+        "code-3-L3",
+        "code-3-L4",
+        "code-3-L5",
+        "code-3-L6",
+        "code-3-L7",
+        "code-3-L8",
+        "code-3-L9",
+        "code-3-L10",
+        "code-3-L11",
+        "code-3-L12",
+        "code-3-L13",
+        "code-3-L14",
+        "code-3-L15",
+        "code-3-L16",
+        "code-3-L17"
+      ],
+      "searchSections": [
+        {
+          "anchor": "build",
+          "start": 11,
+          "end": 1398
+        },
+        {
+          "anchor": "first-session",
+          "start": 1436,
+          "end": 2832
+        }
+      ],
+      "languages": [
+        "powershell",
+        "cpp"
+      ],
+      "code": "cmake --preset cpu-release\ncmake --build --preset cpu-release\nctest --preset cpu-release\n\ncmake --preset vk-release\ncmake --build --preset vk-release\nctest --preset vk-release\n.\build\u000bk-release\\cynfs-train.exe --mode both --preset tiny --grid 32 --steps 1500 --out smoke.cynfs\n#include \"cynfs/vk/vk_session.hpp\"\n#include \"cynfs/core/scene.hpp\"\n\nauto model = cynfs::loadModel(\"smoke.cynfs\");\n// Vérifier model ; créer ctx depuis le périphérique du moteur.\ncynfs::vk::VkNfsSessionCreateInfo ci{};\nci.dims = {128, 128, 128};\nci.mode = cynfs::SimMode::NeuralPressureProjection;\nci.solver = cynfs::PressureSolver::Neural;\nci.polishIterations = 4;\nci.model = &model.value();\nauto session = cynfs::vk::VkNfsSession::create(ctx, ci);\n// Vérifier session et chaque Status avant de poursuivre.\nsession.value().uploadModel(queue, commandPool, model.value());\nsession.value().setSources(sources);\nsession.value().setObstacles(obstacles);\nsession.value().recordStep(cmd);",
+      "assets": [],
+      "links": [
+        "#/fr/public-api/errors"
+      ],
+      "kind": "guide",
+      "revision": "952a0a9434d2"
+    },
+    {
+      "id": "integration",
+      "title": "Intégration dans un moteur",
+      "description": "Partager le périphérique Vulkan, la mémoire et le système de tâches du moteur.",
+      "section": "Guide utilisateur",
+      "order": 6,
+      "sourceRevision": "1",
+      "parent": "overview",
+      "locale": "fr",
+      "html": "<h2 id=\"host\">Ressources du moteur hôte<a class=\"heading-anchor\" href=\"#/fr/integration/host\" aria-label=\"Lien vers Ressources du moteur hôte\">#</a></h2><p>CyNFS suit les conventions de CyNNL 0.4. Il ne crée ni périphérique Vulkan, ni fil d’exécution, ni fenêtre.</p>\n<ul>\n<li><strong>Vulkan</strong> : les sessions reçoivent un <code>cynnl::vk::VkContext</code>, généralement construit avec <code>VkContext::create(ExternalVkContext{...})</code> depuis le périphérique du moteur. Les méthodes <code>record*</code> enregistrent le calcul dans les command buffers de l’hôte. Les aides synchrones <code>step</code>, <code>uploadModel</code>, <code>download*</code> et <code>readStats</code> demandent une queue et un command pool ; elles conviennent aux outils. Les descripteurs utilisent des push descriptors et des liaisons statiques, sans arène par image. <code>modelUploadStagingBytes()</code> indique le besoin de transfert ; <code>StagingRange</code> permet d’utiliser les ressources de staging de l’hôte.</li>\n<li><strong>Shaders</strong> : les programmes SPIR-V sont embarqués par défaut. <code>SpirvLibrary</code>, qui implémente <code>IShaderBinarySource</code>, permet de charger ou remplacer les programmes avec <code>loadDirectory</code> et <code>add</code>. Les options de compilation sont <code>-profile spirv_1_6 -fvk-use-scalar-layout -fvk-use-entrypoint-name</code>. Le module <code>cynfs</code> dans <code>shaders/public/cynfs.slang</code> expose structures de grille, indexation, interpolation trilinéaire, tests d’obstacles, stencil de Poisson, caractéristiques de pyramide et <code>cynfsCellFeature(s)</code> pour étendre la simulation dans les shaders de l’hôte.</li>\n<li><strong>Tâches CPU</strong> : les boucles de <code>cynfs_core</code> et <code>cynfs_train</code> passent par <code>cynnl::parallelFor</code> et <code>parallelReduce</code>. Installer un <code>cynnl::IParallelExecutor</code> avec <code>cynnl::setParallelExecutor</code> pour employer le système de tâches du moteur.</li>\n<li><strong>Mémoire hôte</strong> : les réseaux d’un <code>NfsModel</code> utilisent les conteneurs CyNNL. <code>cynnl::setHostAllocator</code> route ces allocations vers l’allocateur du moteur.</li>\n<li><strong>Profilage</strong> : <code>VkNfsSession::setNeuralStageProfiler(profiler, firstQuery)</code> écrit six horodatages autour de la pyramide, des caractéristiques, de l’inférence, de la dispersion et de l’affinage.</li>\n</ul>\n<p>Conserver le modèle pendant toute la durée de la session et les ressources Vulkan jusqu’à la fin des commandes qui les utilisent. Les méthodes <code>record*</code> enregistrent des commandes ; la soumission et la synchronisation appartiennent à l’hôte. Voir l’<a href=\"#/fr/public-api/headers\">API publique</a>.</p>\n",
+      "text": "Ressources du moteur hôte # CyNFS suit les conventions de CyNNL 0.4. Il ne crée ni périphérique Vulkan, ni fil d’exécution, ni fenêtre. Vulkan : les sessions reçoivent un cynnl::vk::VkContext , généralement construit avec VkContext::create(ExternalVkContext{...}) depuis le périphérique du moteur. Les méthodes record* enregistrent le calcul dans les command buffers de l’hôte. Les aides synchrones step , uploadModel , download* et readStats demandent une queue et un command pool ; elles conviennent aux outils. Les descripteurs utilisent des push descriptors et des liaisons statiques, sans arène par image. modelUploadStagingBytes() indique le besoin de transfert ; StagingRange permet d’utiliser les ressources de staging de l’hôte. Shaders : les programmes SPIR-V sont embarqués par défaut. SpirvLibrary , qui implémente IShaderBinarySource , permet de charger ou remplacer les programmes avec loadDirectory et add . Les options de compilation sont -profile spirv_1_6 -fvk-use-scalar-layout -fvk-use-entrypoint-name . Le module cynfs dans shaders/public/cynfs.slang expose structures de grille, indexation, interpolation trilinéaire, tests d’obstacles, stencil de Poisson, caractéristiques de pyramide et cynfsCellFeature(s) pour étendre la simulation dans les shaders de l’hôte. Tâches CPU : les boucles de cynfs_core et cynfs_train passent par cynnl::parallelFor et parallelReduce . Installer un cynnl::IParallelExecutor avec cynnl::setParallelExecutor pour employer le système de tâches du moteur. Mémoire hôte : les réseaux d’un NfsModel utilisent les conteneurs CyNNL. cynnl::setHostAllocator route ces allocations vers l’allocateur du moteur. Profilage : VkNfsSession::setNeuralStageProfiler(profiler, firstQuery) écrit six horodatages autour de la pyramide, des caractéristiques, de l’inférence, de la dispersion et de l’affinage. Conserver le modèle pendant toute la durée de la session et les ressources Vulkan jusqu’à la fin des commandes qui les utilisent. Les méthodes record* enregistrent des commandes ; la soumission et la synchronisation appartiennent à l’hôte. Voir l’ API publique .",
+      "headings": [
+        {
+          "id": "host",
+          "text": "Ressources du moteur hôte",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "searchSections": [
+        {
+          "anchor": "host",
+          "start": 28,
+          "end": 2106
+        }
+      ],
+      "languages": [],
+      "code": "",
+      "assets": [],
+      "links": [
+        "#/fr/public-api/headers"
+      ],
+      "kind": "guide",
+      "revision": "d0297b9b2c1c"
+    },
+    {
+      "id": "latent",
+      "title": "Fluide latent neuronal",
+      "description": "Utiliser une dynamique réduite pour les volumes de fumée d’arrière-plan.",
+      "section": "Guide utilisateur",
+      "order": 3,
+      "sourceRevision": "1",
+      "parent": "overview",
+      "locale": "fr",
+      "html": "<h2 id=\"dynamics\">Dynamique réduite<a class=\"heading-anchor\" href=\"#/fr/latent/dynamics\" aria-label=\"Lien vers Dynamique réduite\">#</a></h2><p>L’encodeur et le décodeur sont une PCA des états compactés <code>x = [density, u, v, w]</code> sur une petite grille latente, 16³ par défaut. Le modèle conserve la moyenne et une base K×S, avec K ≤ 56.</p>\n<p>Le réseau d’évolution CyNNL apprend <code>Δz = f(z_norm, controls)</code>. Les six commandes représentent l’entrée de fluide, le vent X/Z et la position d’obstacle. L’état <code>z</code> est borné à l’intervalle observé, augmenté d’une marge, pour limiter la dérive lors d’une longue simulation.</p>\n<p>Sur GPU, un premier noyau évalue le réseau dans un seul groupe de travail ; un autre décode <code>x = mean + Bᵀ z</code> ; une interpolation trilinéaire produit la densité et les vitesses au centre des cellules de la grille de sortie.</p>\n<p>Ce mode est une approximation peu coûteuse pour des volumes éloignés ou d’arrière-plan. Il reproduit les mouvements proches de ses scènes d’entraînement, sans résoudre les équations d’un nouvel écoulement. Il ne faut pas l’utiliser comme référence physique.</p>\n",
+      "text": "Dynamique réduite # L’encodeur et le décodeur sont une PCA des états compactés x = [density, u, v, w] sur une petite grille latente, 16³ par défaut. Le modèle conserve la moyenne et une base K×S, avec K ≤ 56. Le réseau d’évolution CyNNL apprend Δz = f(z_norm, controls) . Les six commandes représentent l’entrée de fluide, le vent X/Z et la position d’obstacle. L’état z est borné à l’intervalle observé, augmenté d’une marge, pour limiter la dérive lors d’une longue simulation. Sur GPU, un premier noyau évalue le réseau dans un seul groupe de travail ; un autre décode x = mean + Bᵀ z ; une interpolation trilinéaire produit la densité et les vitesses au centre des cellules de la grille de sortie. Ce mode est une approximation peu coûteuse pour des volumes éloignés ou d’arrière-plan. Il reproduit les mouvements proches de ses scènes d’entraînement, sans résoudre les équations d’un nouvel écoulement. Il ne faut pas l’utiliser comme référence physique.",
+      "headings": [
+        {
+          "id": "dynamics",
+          "text": "Dynamique réduite",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "searchSections": [
+        {
+          "anchor": "dynamics",
+          "start": 20,
+          "end": 959
+        }
+      ],
+      "languages": [],
+      "code": "",
+      "assets": [],
+      "links": [],
+      "kind": "guide",
+      "revision": "55312156059a"
+    },
+    {
+      "id": "model-format",
+      "title": "Le format de modèle .cynfs",
+      "description": "Enregistrer, charger et valider les fichiers de modèle versionnés.",
+      "section": "Guide utilisateur",
+      "order": 5,
+      "sourceRevision": "1",
+      "parent": "training",
+      "locale": "fr",
+      "html": "<h2 id=\"layout\">Structure et sommes de contrôle<a class=\"heading-anchor\" href=\"#/fr/model-format/layout\" aria-label=\"Lien vers Structure et sommes de contrôle\">#</a></h2><p>Le format est en version 1, en petit-boutiste. Chaque CRC est contrôlé au chargement ; une corruption produit <code>StatusCode::ChecksumMismatch</code>.</p>\n<div class=\"code-block\"><div class=\"code-toolbar\"><span>text</span><button type=\"button\" data-copy-code>Copier</button></div><pre><code class=\"language-text\"><span class=\"code-line\" id=\"L1\" data-line=\"1\">En-tête : 64 octets</span><span class=\"code-line\" id=\"L2\" data-line=\"2\">  char magic[8]        \"CYNFS\\0\\r\\n\"</span><span class=\"code-line\" id=\"L3\" data-line=\"3\">  u32  formatVersion   1</span><span class=\"code-line\" id=\"L4\" data-line=\"4\">  u32  flags           bit 0 : pression ; bit 1 : latent</span><span class=\"code-line\" id=\"L5\" data-line=\"5\">  u32  sectionCount</span><span class=\"code-line\" id=\"L6\" data-line=\"6\">  u32  headerSize      64</span><span class=\"code-line\" id=\"L7\" data-line=\"7\">  u64  totalFileSize</span><span class=\"code-line\" id=\"L8\" data-line=\"8\">  u32  payloadCrc32    CRC32 IEEE de [headerSize, totalFileSize)</span><span class=\"code-line\" id=\"L9\" data-line=\"9\">  u32  headerCrc32     CRC32 de [0, 36)</span><span class=\"code-line\" id=\"L10\" data-line=\"10\">  u8   reserved[24]</span><span class=\"code-line\" id=\"L11\" data-line=\"11\"> </span><span class=\"code-line\" id=\"L12\" data-line=\"12\">Table des sections : sectionCount × 32 octets</span><span class=\"code-line\" id=\"L13\" data-line=\"13\">  char tag[4]; u32 flags; u64 offset; u64 byteSize; u32 crc32; u32 reserved</span><span class=\"code-line\" id=\"L14\" data-line=\"14\">  Les positions des sections sont alignées sur 64 octets.</span><span class=\"code-line\" id=\"L15\" data-line=\"15\"> </span><span class=\"code-line\" id=\"L16\" data-line=\"16\">PINF  Paramètres de pression, 64 octets : niveaux, preset, échelle K,</span><span class=\"code-line\" id=\"L17\" data-line=\"17\">      affinage, λ et dimensions d’entraînement</span><span class=\"code-line\" id=\"L18\" data-line=\"18\">PNET  Réseau CyNNL au format .cynnl, poids EMA inclus</span><span class=\"code-line\" id=\"L19\" data-line=\"19\">LINF  Paramètres latents, 64 octets</span><span class=\"code-line\" id=\"L20\" data-line=\"20\">LMEA  float[S] : moyenne</span><span class=\"code-line\" id=\"L21\" data-line=\"21\">LBAS  float[K·S] : base</span><span class=\"code-line\" id=\"L22\" data-line=\"22\">LSTA  float[5·K] : valeurs propres, zMin, zMax, zStd, dStd</span><span class=\"code-line\" id=\"L23\" data-line=\"23\">LNET  Réseau d’évolution latent au format .cynnl</span></code></pre></div><p>API publique dans <code>cynfs/core/format.hpp</code> : <code>serializeModel</code>, <code>deserializeModel</code>, <code>saveModel</code>, <code>loadModel</code>. Vérifier le <code>Result</code> ou le <code>Status</code> avant d’utiliser un modèle ; <a href=\"#/fr/public-api/errors\">exemple de gestion des erreurs</a>.</p>\n",
+      "text": "Structure et sommes de contrôle # Le format est en version 1, en petit-boutiste. Chaque CRC est contrôlé au chargement ; une corruption produit StatusCode::ChecksumMismatch . text Copier En-tête : 64 octets char magic[8] \"CYNFS\\0\\r\\n\" u32 formatVersion 1 u32 flags bit 0 : pression ; bit 1 : latent u32 sectionCount u32 headerSize 64 u64 totalFileSize u32 payloadCrc32 CRC32 IEEE de [headerSize, totalFileSize) u32 headerCrc32 CRC32 de [0, 36) u8 reserved[24] Table des sections : sectionCount × 32 octets char tag[4]; u32 flags; u64 offset; u64 byteSize; u32 crc32; u32 reserved Les positions des sections sont alignées sur 64 octets. PINF Paramètres de pression, 64 octets : niveaux, preset, échelle K, affinage, λ et dimensions d’entraînement PNET Réseau CyNNL au format .cynnl, poids EMA inclus LINF Paramètres latents, 64 octets LMEA float[S] : moyenne LBAS float[K·S] : base LSTA float[5·K] : valeurs propres, zMin, zMax, zStd, dStd LNET Réseau d’évolution latent au format .cynnl API publique dans cynfs/core/format.hpp : serializeModel , deserializeModel , saveModel , loadModel . Vérifier le Result ou le Status avant d’utiliser un modèle ; exemple de gestion des erreurs . En-tête : 64 octets char magic[8] \"CYNFS\\0\\r\\n\" u32 formatVersion 1 u32 flags bit 0 : pression ; bit 1 : latent u32 sectionCount u32 headerSize 64 u64 totalFileSize u32 payloadCrc32 CRC32 IEEE de [headerSize, totalFileSize) u32 headerCrc32 CRC32 de [0, 36) u8 reserved[24] Table des sections : sectionCount × 32 octets char tag[4]; u32 flags; u64 offset; u64 byteSize; u32 crc32; u32 reserved Les positions des sections sont alignées sur 64 octets. PINF Paramètres de pression, 64 octets : niveaux, preset, échelle K, affinage, λ et dimensions d’entraînement PNET Réseau CyNNL au format .cynnl, poids EMA inclus LINF Paramètres latents, 64 octets LMEA float[S] : moyenne LBAS float[K·S] : base LSTA float[5·K] : valeurs propres, zMin, zMax, zStd, dStd LNET Réseau d’évolution latent au format .cynnl",
+      "headings": [
+        {
+          "id": "layout",
+          "text": "Structure et sommes de contrôle",
+          "level": 2
+        }
+      ],
+      "anchors": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14",
+        "L15",
+        "L16",
+        "L17",
+        "L18",
+        "L19",
+        "L20",
+        "L21",
+        "L22",
+        "L23"
+      ],
+      "searchSections": [
+        {
+          "anchor": "layout",
+          "start": 34,
+          "end": 1182
+        }
+      ],
+      "languages": [
+        "text"
+      ],
+      "code": "En-tête : 64 octets\n  char magic[8]        \"CYNFS\\0\\r\\n\"\n  u32  formatVersion   1\n  u32  flags           bit 0 : pression ; bit 1 : latent\n  u32  sectionCount\n  u32  headerSize      64\n  u64  totalFileSize\n  u32  payloadCrc32    CRC32 IEEE de [headerSize, totalFileSize)\n  u32  headerCrc32     CRC32 de [0, 36)\n  u8   reserved[24]\n\nTable des sections : sectionCount × 32 octets\n  char tag[4]; u32 flags; u64 offset; u64 byteSize; u32 crc32; u32 reserved\n  Les positions des sections sont alignées sur 64 octets.\n\nPINF  Paramètres de pression, 64 octets : niveaux, preset, échelle K,\n      affinage, λ et dimensions d’entraînement\nPNET  Réseau CyNNL au format .cynnl, poids EMA inclus\nLINF  Paramètres latents, 64 octets\nLMEA  float[S] : moyenne\nLBAS  float[K·S] : base\nLSTA  float[5·K] : valeurs propres, zMin, zMax, zStd, dStd\nLNET  Réseau d’évolution latent au format .cynnl",
+      "assets": [],
+      "links": [
+        "#/fr/public-api/errors"
+      ],
+      "kind": "guide",
+      "revision": "7dcc72450494"
+    },
+    {
+      "id": "overview",
+      "title": "Vue d’ensemble",
+      "description": "Choisir un mode de simulation et comprendre ses limites.",
+      "section": "Guide utilisateur",
+      "order": 0,
+      "sourceRevision": "1",
+      "locale": "fr",
+      "html": "<h2 id=\"modes\">Choisir un mode de simulation<a class=\"heading-anchor\" href=\"#/fr/overview/modes\" aria-label=\"Lien vers Choisir un mode de simulation\">#</a></h2><p>CyNFS 0.1.0 est une bibliothèque C++20 autonome pour simuler de la fumée et des gaz en 3D sur une grille eulérienne. Elle utilise <a href=\"https://github.com/MrMybal/CyNNL\" target=\"_blank\" rel=\"noopener noreferrer\">CyNNL 0.4.0</a>, propose une référence CPU et un moteur optionnel Slang / Vulkan 1.3/1.4. Python, PyTorch et CUDA ne sont pas nécessaires.</p>\n<table>\n<thead>\n<tr>\n<th>Mode</th>\n<th>Fonctionnement</th>\n<th>Coût de référence sur RTX 3090, 128³</th>\n</tr>\n</thead>\n<tbody><tr>\n<td><code>NeuralPressureProjection</code></td>\n<td>Simulation eulérienne complète : grille MAC, advection MacCormack, flottabilité, confinement de vorticité et obstacles. Un petit MLP prédit la pression depuis une pyramide de divergence, puis 2 à 4 passes de Jacobi affinent le résultat.</td>\n<td>Pression : 1,85 ms ; Jacobi-60 : 2,55 ms</td>\n</tr>\n<tr>\n<td><code>NeuralLatentFluid</code></td>\n<td>État latent PCA <code>z</code>, de dimension K ≤ 56, avancé par un MLP CyNNL, décodé puis interpolé vers la grille de sortie.</td>\n<td>0,28 ms par pas</td>\n</tr>\n</tbody></table>\n<p><code>CpuNfsSession</code> reprend les mêmes formules sur CPU. La configuration <code>-DCYNFS_ENABLE_VULKAN=OFF</code> ne dépend pas de Vulkan. Les arrondis CPU et GPU peuvent différer.</p>\n<p><a href=\"#/fr/getting-started/build\">Compiler et démarrer</a>, puis <a href=\"#/fr/integration/host\">intégrer dans un moteur</a>.</p>\n<h2 id=\"targets\">Cibles<a class=\"heading-anchor\" href=\"#/fr/overview/targets\" aria-label=\"Lien vers Cibles\">#</a></h2><table>\n<thead>\n<tr>\n<th>Cible</th>\n<th>Contenu</th>\n</tr>\n</thead>\n<tbody><tr>\n<td><code>cynfs::core</code> (<code>cynfs_core</code>)</td>\n<td>Grille MAC, scènes, solveurs CPU MacCormack, PCG, Jacobi et Gauss-Seidel rouge-noir ; pyramide et caractéristiques ; prédicteur de pression ; PCA ; perte physique ; format <code>.cynfs</code> ; coupes PPM ; <code>CpuNfsSession</code>. Sans Vulkan.</td>\n</tr>\n<tr>\n<td><code>cynfs::train</code> (<code>cynfs_train</code>)</td>\n<td>Génération des données de référence PCG, entraînement de pression CPU/GPU et entraînement latent.</td>\n</tr>\n<tr>\n<td><code>cynfs-train</code></td>\n<td>Outil d’entraînement : `--backend auto</td>\n</tr>\n<tr>\n<td><code>cynfs::vk</code> (<code>cynfs_vk</code>)</td>\n<td><code>VkNfsSession</code>, 21 noyaux Slang de calcul et module public <code>shaders/public/cynfs.slang</code>.</td>\n</tr>\n<tr>\n<td><code>cynfs-tests-cpu</code>, <code>cynfs-tests-vulkan</code></td>\n<td>Exécutables de validation CPU et Vulkan.</td>\n</tr>\n<tr>\n<td><code>cynfs-bench</code></td>\n<td>Mesures de temps et de résidu, coupes PPM et tableau Markdown.</td>\n</tr>\n</tbody></table>\n<h2 id=\"limitations\">Limites connues<a class=\"heading-anchor\" href=\"#/fr/overview/limitations\" aria-label=\"Lien vers Limites connues\">#</a></h2><ul>\n<li>La prédiction suivie de quatre passes de Jacobi améliore quatre passes seules, mais ne dépasse pas un solveur convergé. Sur une petite grille, Jacobi-60 reste souvent préférable.</li>\n<li>L’advection semi-lagrangienne et MacCormack ne conserve pas exactement la masse. Une fumée sous un plafond fermé perd progressivement de la densité ; une projection moins précise accentue cet effet.</li>\n<li>PCG est disponible sur CPU uniquement et sert de référence pour l’entraînement. <code>VkNfsSession::setSolver(Pcg)</code> est refusé.</li>\n<li>L’inférence <code>Inline</code> est lente sur les pilotes mesurés à cause des débordements de tableaux locaux. <code>Batch</code> utilise <code>cells × (8L+4) × 4</code> octets temporaires, soit environ 300 Mo à 128³ avec L = 4.</li>\n<li>L’entraînement intégré couvre une colonne de fumée ascendante, un obstacle mobile et une colonne autour d’un obstacle. Un autre régime d’écoulement, de fortes entrées ou des obstacles fins demandent des données adaptées.</li>\n<li>Le mode latent reproduit uniquement une dynamique proche des scènes apprises, avec les détails de sa grille latente. Ses obstacles sont représentés par les commandes, pas par un solveur d’obstacles indépendant.</li>\n<li>Cellules cubiques uniformes, fumée et gaz uniquement, sans surface libre ; un seul GPU.</li>\n</ul>\n<h2 id=\"license\">Licence<a class=\"heading-anchor\" href=\"#/fr/overview/license\" aria-label=\"Lien vers Licence\">#</a></h2><p>CyNFS et CyNNL sont sous licence MIT ; conserver leurs copyrights. La compilation Vulkan utilise aussi Vulkan-Headers, volk et le compilateur Slang ; les tests utilisent doctest. Le manuel utilise CyDoc 0.2.0, dont les notices figurent dans <code>DocData/assets/licenses/</code>. Le README du dépôt fournit l’index des licences des composants et LICENSE contient celle de CyNFS.</p>\n",
+      "text": "Choisir un mode de simulation # CyNFS 0.1.0 est une bibliothèque C++20 autonome pour simuler de la fumée et des gaz en 3D sur une grille eulérienne. Elle utilise CyNNL 0.4.0 , propose une référence CPU et un moteur optionnel Slang / Vulkan 1.3/1.4. Python, PyTorch et CUDA ne sont pas nécessaires. Mode Fonctionnement Coût de référence sur RTX 3090, 128³ NeuralPressureProjection Simulation eulérienne complète : grille MAC, advection MacCormack, flottabilité, confinement de vorticité et obstacles. Un petit MLP prédit la pression depuis une pyramide de divergence, puis 2 à 4 passes de Jacobi affinent le résultat. Pression : 1,85 ms ; Jacobi-60 : 2,55 ms NeuralLatentFluid État latent PCA z , de dimension K ≤ 56, avancé par un MLP CyNNL, décodé puis interpolé vers la grille de sortie. 0,28 ms par pas CpuNfsSession reprend les mêmes formules sur CPU. La configuration -DCYNFS_ENABLE_VULKAN=OFF ne dépend pas de Vulkan. Les arrondis CPU et GPU peuvent différer. Compiler et démarrer , puis intégrer dans un moteur . Cibles # Cible Contenu cynfs::core ( cynfs_core ) Grille MAC, scènes, solveurs CPU MacCormack, PCG, Jacobi et Gauss-Seidel rouge-noir ; pyramide et caractéristiques ; prédicteur de pression ; PCA ; perte physique ; format .cynfs ; coupes PPM ; CpuNfsSession . Sans Vulkan. cynfs::train ( cynfs_train ) Génération des données de référence PCG, entraînement de pression CPU/GPU et entraînement latent. cynfs-train Outil d’entraînement : `--backend auto cynfs::vk ( cynfs_vk ) VkNfsSession , 21 noyaux Slang de calcul et module public shaders/public/cynfs.slang . cynfs-tests-cpu , cynfs-tests-vulkan Exécutables de validation CPU et Vulkan. cynfs-bench Mesures de temps et de résidu, coupes PPM et tableau Markdown. Limites connues # La prédiction suivie de quatre passes de Jacobi améliore quatre passes seules, mais ne dépasse pas un solveur convergé. Sur une petite grille, Jacobi-60 reste souvent préférable. L’advection semi-lagrangienne et MacCormack ne conserve pas exactement la masse. Une fumée sous un plafond fermé perd progressivement de la densité ; une projection moins précise accentue cet effet. PCG est disponible sur CPU uniquement et sert de référence pour l’entraînement. VkNfsSession::setSolver(Pcg) est refusé. L’inférence Inline est lente sur les pilotes mesurés à cause des débordements de tableaux locaux. Batch utilise cells × (8L+4) × 4 octets temporaires, soit environ 300 Mo à 128³ avec L = 4. L’entraînement intégré couvre une colonne de fumée ascendante, un obstacle mobile et une colonne autour d’un obstacle. Un autre régime d’écoulement, de fortes entrées ou des obstacles fins demandent des données adaptées. Le mode latent reproduit uniquement une dynamique proche des scènes apprises, avec les détails de sa grille latente. Ses obstacles sont représentés par les commandes, pas par un solveur d’obstacles indépendant. Cellules cubiques uniformes, fumée et gaz uniquement, sans surface libre ; un seul GPU. Licence # CyNFS et CyNNL sont sous licence MIT ; conserver leurs copyrights. La compilation Vulkan utilise aussi Vulkan-Headers, volk et le compilateur Slang ; les tests utilisent doctest. Le manuel utilise CyDoc 0.2.0, dont les notices figurent dans DocData/assets/licenses/ . Le README du dépôt fournit l’index des licences des composants et LICENSE contient celle de CyNFS.",
+      "headings": [
+        {
+          "id": "modes",
+          "text": "Choisir un mode de simulation",
+          "level": 2
+        },
+        {
+          "id": "targets",
+          "text": "Cibles",
+          "level": 2
+        },
+        {
+          "id": "limitations",
+          "text": "Limites connues",
+          "level": 2
+        },
+        {
+          "id": "license",
+          "text": "Licence",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "searchSections": [
+        {
+          "anchor": "modes",
+          "start": 32,
+          "end": 1019
+        },
+        {
+          "anchor": "targets",
+          "start": 1029,
+          "end": 1733
+        },
+        {
+          "anchor": "limitations",
+          "start": 1752,
+          "end": 2960
+        },
+        {
+          "anchor": "license",
+          "start": 2971,
+          "end": 3337
+        }
+      ],
+      "languages": [],
+      "code": "",
+      "assets": [],
+      "links": [
+        "https://github.com/MrMybal/CyNNL",
+        "#/fr/getting-started/build",
+        "#/fr/integration/host"
+      ],
+      "kind": "guide",
+      "revision": "932b42cca317"
+    },
+    {
+      "id": "pressure",
+      "title": "Projection de pression neuronale",
+      "description": "Comprendre le pipeline eulérien et choisir un chemin d’inférence.",
+      "section": "Guide utilisateur",
+      "order": 2,
+      "sourceRevision": "1",
+      "parent": "overview",
+      "locale": "fr",
+      "html": "<h2 id=\"pipeline\">Pipeline<a class=\"heading-anchor\" href=\"#/fr/pressure/pipeline\" aria-label=\"Lien vers Pipeline\">#</a></h2><p><code>recordStep</code> enregistre les cinq étapes suivantes, également accessibles séparément :</p>\n<ol>\n<li><strong>Début</strong> : rastériser les obstacles analytiques (sphère, cylindre selon Z, boîte ; vitesses de translation et de rotation) et le masque d’obstacles hôte en identifiants solides et stencil de Poisson. Calculer le confinement de vorticité depuis la vitesse initiale, injecter les sources (maximum de densité/température et vitesse imposée), puis la flottabilité <code>dt · 0.5 (F_a + F_b)</code> aux faces.</li>\n<li><strong>Advection</strong> : MacCormack avec correction de type BFECC, bornée au minimum/maximum des huit sommets d’origine, puis dissipation ; ou schéma semi-lagrangien. Remontée RK2 avec la vitesse du début de pas. Appliquer les parois, faces ouvertes, entrées et vitesses de faces solides.</li>\n<li><strong>Préparation de la projection</strong> : calculer la divergence <code>d</code> de <code>u*</code>, ses statistiques et <code>max |d|</code> par opération atomique GPU.</li>\n<li><strong>Résolution</strong> : résoudre <code>A p = −d</code>. La pression est cinématique et inclut le pas de temps : <code>u = u* − ∇p</code>. Conditions de Neumann aux parois et aux solides ; cellules fantômes de Dirichlet aux faces ouvertes.</li>\n<li><strong>Projection</strong> : soustraire le gradient aux faces fluides, réappliquer les conditions aux limites et calculer la divergence finale.</li>\n</ol>\n<p>La prédiction de pression utilise :</p>\n<ul>\n<li>Une <strong>pyramide</strong> : niveau 0 = <code>d / s</code>, avec <code>s = max |d|</code>, et indicateur solide. Chaque niveau supérieur est la moyenne des enfants existants ; au maximum six niveaux.</li>\n<li>Des <strong>caractéristiques</strong> de taille <code>8 L + 4</code>, soit 36 pour L = 4 : sept échantillons trilinéaires par niveau (centre et ±1 selon chaque axe), L fractions solides, proximité des faces ouvertes <code>d/(d+16)</code> et trois proximités de paroi <code>d/(d+8)</code>.</li>\n<li>Un <strong>MLP CyNNL</strong> Tiny 2×16 ou Balanced 2×32, ReLU et encodage Identity. Sa sortie <code>q</code> devient <code>p = q · s · K</code>, où K est enregistré dans le modèle.</li>\n<li>Un <strong>affinage</strong> de deux à quatre passes de Jacobi amorti, initialisées avec la prédiction.</li>\n</ul>\n<p>Les solveurs de comparaison sont PCG préconditionné par Jacobi sur CPU (référence d’entraînement), Jacobi amorti et Gauss-Seidel rouge-noir sur CPU et GPU.</p>\n<h2 id=\"inference\">Chemins d’inférence GPU<a class=\"heading-anchor\" href=\"#/fr/pressure/inference\" aria-label=\"Lien vers Chemins d’inférence GPU\">#</a></h2><p>Configurer <code>VkNfsSessionCreateInfo::neuralPath</code> :</p>\n<ul>\n<li><code>Batch</code> est le choix par défaut de <code>Auto</code>. Un noyau écrit les lignes de caractéristiques avec 64 cellules par groupe, transposées en mémoire partagée pour regrouper les accès. <code>VkNetwork::recordInfer</code> sélectionne CoopVec, CoopMat ou FP16 selon le périphérique, puis un noyau applique <code>p = q · s · K</code>. Mémoire temporaire : <code>cells × F × 4</code> octets.</li>\n<li><code>Inline</code> appelle <code>cynnlEvalInline</code> dans un unique noyau FP16, sans tampon temporaire de caractéristiques. Sur RTX 3090, les tableaux locaux débordent et ce chemin est 3 à 4,5 fois plus lent. Il reste utile pour les hôtes contraints en mémoire et les comparaisons de précision.</li>\n</ul>\n<p>Les deux chemins concordent avec <code>CpuPressurePredictor</code> en émulation FP16 à environ 1e-3 relatif.</p>\n",
+      "text": "Pipeline # recordStep enregistre les cinq étapes suivantes, également accessibles séparément : Début : rastériser les obstacles analytiques (sphère, cylindre selon Z, boîte ; vitesses de translation et de rotation) et le masque d’obstacles hôte en identifiants solides et stencil de Poisson. Calculer le confinement de vorticité depuis la vitesse initiale, injecter les sources (maximum de densité/température et vitesse imposée), puis la flottabilité dt · 0.5 (F_a + F_b) aux faces. Advection : MacCormack avec correction de type BFECC, bornée au minimum/maximum des huit sommets d’origine, puis dissipation ; ou schéma semi-lagrangien. Remontée RK2 avec la vitesse du début de pas. Appliquer les parois, faces ouvertes, entrées et vitesses de faces solides. Préparation de la projection : calculer la divergence d de u* , ses statistiques et max |d| par opération atomique GPU. Résolution : résoudre A p = −d . La pression est cinématique et inclut le pas de temps : u = u* − ∇p . Conditions de Neumann aux parois et aux solides ; cellules fantômes de Dirichlet aux faces ouvertes. Projection : soustraire le gradient aux faces fluides, réappliquer les conditions aux limites et calculer la divergence finale. La prédiction de pression utilise : Une pyramide : niveau 0 = d / s , avec s = max |d| , et indicateur solide. Chaque niveau supérieur est la moyenne des enfants existants ; au maximum six niveaux. Des caractéristiques de taille 8 L + 4 , soit 36 pour L = 4 : sept échantillons trilinéaires par niveau (centre et ±1 selon chaque axe), L fractions solides, proximité des faces ouvertes d/(d+16) et trois proximités de paroi d/(d+8) . Un MLP CyNNL Tiny 2×16 ou Balanced 2×32, ReLU et encodage Identity. Sa sortie q devient p = q · s · K , où K est enregistré dans le modèle. Un affinage de deux à quatre passes de Jacobi amorti, initialisées avec la prédiction. Les solveurs de comparaison sont PCG préconditionné par Jacobi sur CPU (référence d’entraînement), Jacobi amorti et Gauss-Seidel rouge-noir sur CPU et GPU. Chemins d’inférence GPU # Configurer VkNfsSessionCreateInfo::neuralPath : Batch est le choix par défaut de Auto . Un noyau écrit les lignes de caractéristiques avec 64 cellules par groupe, transposées en mémoire partagée pour regrouper les accès. VkNetwork::recordInfer sélectionne CoopVec, CoopMat ou FP16 selon le périphérique, puis un noyau applique p = q · s · K . Mémoire temporaire : cells × F × 4 octets. Inline appelle cynnlEvalInline dans un unique noyau FP16, sans tampon temporaire de caractéristiques. Sur RTX 3090, les tableaux locaux débordent et ce chemin est 3 à 4,5 fois plus lent. Il reste utile pour les hôtes contraints en mémoire et les comparaisons de précision. Les deux chemins concordent avec CpuPressurePredictor en émulation FP16 à environ 1e-3 relatif.",
+      "headings": [
+        {
+          "id": "pipeline",
+          "text": "Pipeline",
+          "level": 2
+        },
+        {
+          "id": "inference",
+          "text": "Chemins d’inférence GPU",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "searchSections": [
+        {
+          "anchor": "pipeline",
+          "start": 11,
+          "end": 2027
+        },
+        {
+          "anchor": "inference",
+          "start": 2054,
+          "end": 2808
+        }
+      ],
+      "languages": [],
+      "code": "",
+      "assets": [],
+      "links": [],
+      "kind": "guide",
+      "revision": "7571a4e3224d"
+    },
+    {
+      "id": "public-api",
+      "title": "API publique et gestion des erreurs",
+      "description": "Retrouver les en-têtes publics, durées de vie et conventions de statut.",
+      "section": "Guide utilisateur",
+      "order": 8,
+      "sourceRevision": "1",
+      "parent": "integration",
+      "locale": "fr",
+      "html": "<h2 id=\"headers\">En-têtes publics<a class=\"heading-anchor\" href=\"#/fr/public-api/headers\" aria-label=\"Lien vers En-têtes publics\">#</a></h2><table>\n<thead>\n<tr>\n<th>Include</th>\n<th>Principaux points d’entrée</th>\n</tr>\n</thead>\n<tbody><tr>\n<td><code>cynfs/core/types.hpp</code></td>\n<td><code>GridDims</code>, <code>SimMode</code>, <code>PressureSolver</code>, <code>SimParams</code>, <code>Status</code>, <code>Result&lt;T&gt;</code>.</td>\n</tr>\n<tr>\n<td><code>cynfs/core/cpu_session.hpp</code></td>\n<td><code>CpuSessionDesc</code>, <code>CpuNfsSession::create(desc, model)</code>, <code>step()</code>, étapes séparées et accès aux champs.</td>\n</tr>\n<tr>\n<td><code>cynfs/core/scene.hpp</code></td>\n<td>Scènes prédéfinies, sources et obstacles.</td>\n</tr>\n<tr>\n<td><code>cynfs/core/format.hpp</code></td>\n<td><code>NfsModel</code>, <code>loadModel</code>, <code>saveModel</code> et sérialisation.</td>\n</tr>\n<tr>\n<td><code>cynfs/train/trainer.hpp</code></td>\n<td><code>generatePressureDataset</code>, <code>trainPressureModel</code>, <code>trainPressureModelCpu</code>, <code>trainPressureModelGpu</code> si activé, <code>evaluatePressureModel</code> et entraînement latent.</td>\n</tr>\n<tr>\n<td><code>cynfs/vk/vk_session.hpp</code></td>\n<td><code>VkNfsSessionCreateInfo</code>, <code>VkNfsSession::create(ctx, info)</code>, <code>recordStep</code>, <code>uploadModel</code>, tampons de sortie.</td>\n</tr>\n<tr>\n<td><code>cynfs/vk/shader_source.hpp</code></td>\n<td><code>IShaderBinarySource</code>, <code>SpirvLibrary</code>.</td>\n</tr>\n<tr>\n<td><code>shaders/public/cynfs.slang</code></td>\n<td>Module public Slang <code>cynfs</code>.</td>\n</tr>\n</tbody></table>\n<p><code>CpuNfsSession::create</code> renvoie <code>Result&lt;CpuNfsSession&gt;</code> ; <code>step()</code> et <code>setSolver(...)</code> renvoient <code>Status</code>. <code>VkNfsSession::create</code> renvoie <code>Result&lt;VkNfsSession&gt;</code>. Vérifier le résultat avant <code>.value()</code>. Les sessions sont déplaçables et non copiables. Un modèle transmis par pointeur doit vivre plus longtemps que la session. Les méthodes de sources et d’obstacles reçoivent des spans. Les en-têtes font référence pour les surcharges et les types exacts.</p>\n<h2 id=\"errors\">Gérer les erreurs et démarrer sur CPU<a class=\"heading-anchor\" href=\"#/fr/public-api/errors\" aria-label=\"Lien vers Gérer les erreurs et démarrer sur CPU\">#</a></h2><p>Ce programme minimal avance d’un pas un domaine vide 16³ avec PCG sur CPU, sans modèle entraîné. Le lier à <code>cynfs::core</code>.</p>\n<div class=\"code-block\"><div class=\"code-toolbar\"><span>cpp</span><button type=\"button\" data-copy-code>Copier</button></div><pre><code class=\"language-cpp\"><span class=\"code-line\" id=\"L1\" data-line=\"1\"><span class=\"token macro property\"><span class=\"token directive-hash\">#</span><span class=\"token directive keyword\">include</span> <span class=\"token string\">\"cynfs/core/cpu_session.hpp\"</span></span></span><span class=\"code-line\" id=\"L2\" data-line=\"2\"><span class=\"token macro property\"><span class=\"token directive-hash\">#</span><span class=\"token directive keyword\">include</span> <span class=\"token string\">\"cynfs/core/scene.hpp\"</span></span></span><span class=\"code-line\" id=\"L3\" data-line=\"3\"> </span><span class=\"code-line\" id=\"L4\" data-line=\"4\"><span class=\"token keyword\">int</span> <span class=\"token function\">main</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span> <span class=\"token punctuation\">{</span></span><span class=\"code-line\" id=\"L5\" data-line=\"5\">    cynfs<span class=\"token double-colon punctuation\">::</span>CpuSessionDesc desc<span class=\"token punctuation\">{</span><span class=\"token punctuation\">}</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L6\" data-line=\"6\">    desc<span class=\"token punctuation\">.</span>dims <span class=\"token operator\">=</span> <span class=\"token punctuation\">{</span><span class=\"token number\">16</span><span class=\"token punctuation\">,</span> <span class=\"token number\">16</span><span class=\"token punctuation\">,</span> <span class=\"token number\">16</span><span class=\"token punctuation\">}</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L7\" data-line=\"7\">    desc<span class=\"token punctuation\">.</span>solver <span class=\"token operator\">=</span> cynfs<span class=\"token double-colon punctuation\">::</span>PressureSolver<span class=\"token double-colon punctuation\">::</span>Pcg<span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L8\" data-line=\"8\">    <span class=\"token keyword\">auto</span> result <span class=\"token operator\">=</span> cynfs<span class=\"token double-colon punctuation\">::</span><span class=\"token class-name\">CpuNfsSession</span><span class=\"token double-colon punctuation\">::</span><span class=\"token function\">create</span><span class=\"token punctuation\">(</span>desc<span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L9\" data-line=\"9\">    <span class=\"token keyword\">if</span> <span class=\"token punctuation\">(</span><span class=\"token operator\">!</span>result<span class=\"token punctuation\">)</span> <span class=\"token keyword\">return</span> <span class=\"token number\">1</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L10\" data-line=\"10\">    <span class=\"token keyword\">auto</span><span class=\"token operator\">&amp;</span> session <span class=\"token operator\">=</span> result<span class=\"token punctuation\">.</span><span class=\"token function\">value</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L11\" data-line=\"11\">    <span class=\"token keyword\">const</span> <span class=\"token keyword\">auto</span> status <span class=\"token operator\">=</span> session<span class=\"token punctuation\">.</span><span class=\"token function\">step</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L12\" data-line=\"12\">    <span class=\"token keyword\">if</span> <span class=\"token punctuation\">(</span><span class=\"token operator\">!</span>status<span class=\"token punctuation\">)</span> <span class=\"token keyword\">return</span> <span class=\"token number\">2</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L13\" data-line=\"13\">    <span class=\"token keyword\">return</span> session<span class=\"token punctuation\">.</span><span class=\"token function\">frame</span><span class=\"token punctuation\">(</span><span class=\"token punctuation\">)</span> <span class=\"token operator\">==</span> <span class=\"token number\">1</span> <span class=\"token operator\">?</span> <span class=\"token number\">0</span> <span class=\"token operator\">:</span> <span class=\"token number\">3</span><span class=\"token punctuation\">;</span></span><span class=\"code-line\" id=\"L14\" data-line=\"14\"><span class=\"token punctuation\">}</span></span></code></pre></div><p>Pour la pression neuronale, charger un modèle contenant un réseau de pression, choisir <code>solver = PressureSolver::Neural</code> et transmettre son adresse à <code>create</code>. Pour le mode latent, choisir <code>mode = SimMode::NeuralLatentFluid</code> avec un modèle contenant les données latentes. Traiter toute erreur avant de poursuivre. Une erreur CRC indique un modèle invalide ; ne pas désactiver les vérifications.</p>\n<h2 id=\"stages\">Séparer les étapes<a class=\"heading-anchor\" href=\"#/fr/public-api/stages\" aria-label=\"Lien vers Séparer les étapes\">#</a></h2><p>Ordre CPU : <code>beginStep</code>, <code>advect</code>, <code>prepareProjection</code>, <code>solvePressure</code>, <code>project</code>, <code>endStep</code>. Vérifier <code>solvePressure</code> avant de projeter. Équivalents Vulkan : <code>recordBeginStep</code>, <code>recordAdvect</code>, <code>recordPrepareProjection</code>, <code>recordSolvePressure</code>, <code>recordProject</code>, puis <code>endStep</code>. Sinon, appeler <code>step()</code> sur CPU ou <code>recordStep(cmd)</code> avec Vulkan. L’hôte soumet les commandes GPU et conserve les ressources jusqu’à leur achèvement.</p>\n",
+      "text": "En-têtes publics # Include Principaux points d’entrée cynfs/core/types.hpp GridDims , SimMode , PressureSolver , SimParams , Status , Result<T> . cynfs/core/cpu_session.hpp CpuSessionDesc , CpuNfsSession::create(desc, model) , step() , étapes séparées et accès aux champs. cynfs/core/scene.hpp Scènes prédéfinies, sources et obstacles. cynfs/core/format.hpp NfsModel , loadModel , saveModel et sérialisation. cynfs/train/trainer.hpp generatePressureDataset , trainPressureModel , trainPressureModelCpu , trainPressureModelGpu si activé, evaluatePressureModel et entraînement latent. cynfs/vk/vk_session.hpp VkNfsSessionCreateInfo , VkNfsSession::create(ctx, info) , recordStep , uploadModel , tampons de sortie. cynfs/vk/shader_source.hpp IShaderBinarySource , SpirvLibrary . shaders/public/cynfs.slang Module public Slang cynfs . CpuNfsSession::create renvoie Result<CpuNfsSession> ; step() et setSolver(...) renvoient Status . VkNfsSession::create renvoie Result<VkNfsSession> . Vérifier le résultat avant .value() . Les sessions sont déplaçables et non copiables. Un modèle transmis par pointeur doit vivre plus longtemps que la session. Les méthodes de sources et d’obstacles reçoivent des spans. Les en-têtes font référence pour les surcharges et les types exacts. Gérer les erreurs et démarrer sur CPU # Ce programme minimal avance d’un pas un domaine vide 16³ avec PCG sur CPU, sans modèle entraîné. Le lier à cynfs::core . cpp Copier # include \"cynfs/core/cpu_session.hpp\" # include \"cynfs/core/scene.hpp\" int main ( ) { cynfs :: CpuSessionDesc desc { } ; desc . dims = { 16 , 16 , 16 } ; desc . solver = cynfs :: PressureSolver :: Pcg ; auto result = cynfs :: CpuNfsSession :: create ( desc ) ; if ( ! result ) return 1 ; auto & session = result . value ( ) ; const auto status = session . step ( ) ; if ( ! status ) return 2 ; return session . frame ( ) == 1 ? 0 : 3 ; } Pour la pression neuronale, charger un modèle contenant un réseau de pression, choisir solver = PressureSolver::Neural et transmettre son adresse à create . Pour le mode latent, choisir mode = SimMode::NeuralLatentFluid avec un modèle contenant les données latentes. Traiter toute erreur avant de poursuivre. Une erreur CRC indique un modèle invalide ; ne pas désactiver les vérifications. Séparer les étapes # Ordre CPU : beginStep , advect , prepareProjection , solvePressure , project , endStep . Vérifier solvePressure avant de projeter. Équivalents Vulkan : recordBeginStep , recordAdvect , recordPrepareProjection , recordSolvePressure , recordProject , puis endStep . Sinon, appeler step() sur CPU ou recordStep(cmd) avec Vulkan. L’hôte soumet les commandes GPU et conserve les ressources jusqu’à leur achèvement. #include \"cynfs/core/cpu_session.hpp\" #include \"cynfs/core/scene.hpp\" int main() { cynfs::CpuSessionDesc desc{}; desc.dims = {16, 16, 16}; desc.solver = cynfs::PressureSolver::Pcg; auto result = cynfs::CpuNfsSession::create(desc); if (!result) return 1; auto& session = result.value(); const auto status = session.step(); if (!status) return 2; return session.frame() == 1 ? 0 : 3; }",
+      "headings": [
+        {
+          "id": "headers",
+          "text": "En-têtes publics",
+          "level": 2
+        },
+        {
+          "id": "errors",
+          "text": "Gérer les erreurs et démarrer sur CPU",
+          "level": 2
+        },
+        {
+          "id": "stages",
+          "text": "Séparer les étapes",
+          "level": 2
+        }
+      ],
+      "anchors": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14"
+      ],
+      "searchSections": [
+        {
+          "anchor": "headers",
+          "start": 19,
+          "end": 1269
+        },
+        {
+          "anchor": "errors",
+          "start": 1310,
+          "end": 2270
+        },
+        {
+          "anchor": "stages",
+          "start": 2292,
+          "end": 2701
+        }
+      ],
+      "languages": [
+        "cpp"
+      ],
+      "code": "#include \"cynfs/core/cpu_session.hpp\"\n#include \"cynfs/core/scene.hpp\"\n\nint main() {\n    cynfs::CpuSessionDesc desc{};\n    desc.dims = {16, 16, 16};\n    desc.solver = cynfs::PressureSolver::Pcg;\n    auto result = cynfs::CpuNfsSession::create(desc);\n    if (!result) return 1;\n    auto& session = result.value();\n    const auto status = session.step();\n    if (!status) return 2;\n    return session.frame() == 1 ? 0 : 3;\n}",
+      "assets": [],
+      "links": [],
+      "kind": "guide",
+      "revision": "686319332382"
+    },
+    {
+      "id": "results",
+      "title": "Performances et résultats visuels",
+      "description": "Comparer les temps de résolution, les résidus et les coupes de fumée.",
+      "section": "Guide utilisateur",
+      "order": 7,
+      "sourceRevision": "1",
+      "parent": "overview",
+      "locale": "fr",
+      "html": "<h2 id=\"measurements\">Mesures de référence<a class=\"heading-anchor\" href=\"#/fr/results/measurements\" aria-label=\"Lien vers Mesures de référence\">#</a></h2><p>Ces mesures accompagnent l’implémentation initiale de CyNFS 0.1.0. Elles décrivent la machine et la scène indiquées ; reproduire le benchmark sur le matériel cible avant de choisir un solveur.</p>\n<p>RTX 3090, Windows, compilation Release, scène <code>plume-obstacle</code> (cylindre mobile dans une colonne ascendante, vent 0,1), 20 pas de chauffe puis 100 pas mesurés avec les horodatages GPU. Les modèles ont été entraînés à 32³ sur quatre scènes et 64 problèmes PCG, avec 1 500 étapes GPU chacun, environ 0,4 s. Les mêmes modèles sont utilisés à 64³ et 128³.</p>\n<p>Le résidu est <code>‖A p + d‖ / ‖d‖</code> après résolution : une valeur plus petite est meilleure. La colonne « divergence RMS » est la moyenne quadratique après projection. Reproduire avec <code>cynfs-bench --steps 100 --warmup 20 --markdown results.md --dump-slices slices</code>.</p>\n<table>\n<thead>\n<tr>\n<th>Grille</th>\n<th>Méthode</th>\n<th align=\"right\">ms / pas</th>\n<th align=\"right\">Pression ms</th>\n<th align=\"right\">Résidu</th>\n<th align=\"right\">Divergence RMS</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>32³</td>\n<td>Jacobi-60</td>\n<td align=\"right\">0,186</td>\n<td align=\"right\">0,125</td>\n<td align=\"right\">0,028</td>\n<td align=\"right\">0,0010</td>\n</tr>\n<tr>\n<td>32³</td>\n<td>Jacobi-4</td>\n<td align=\"right\">0,071</td>\n<td align=\"right\">0,010</td>\n<td align=\"right\">0,405</td>\n<td align=\"right\">0,0138</td>\n</tr>\n<tr>\n<td>32³</td>\n<td>CyNFS tiny + 4</td>\n<td align=\"right\">0,133</td>\n<td align=\"right\">0,067</td>\n<td align=\"right\">0,125</td>\n<td align=\"right\">0,0046</td>\n</tr>\n<tr>\n<td>32³</td>\n<td>CyNFS balanced + 4</td>\n<td align=\"right\">0,136</td>\n<td align=\"right\">0,075</td>\n<td align=\"right\">0,118</td>\n<td align=\"right\">0,0043</td>\n</tr>\n<tr>\n<td>32³</td>\n<td>Latent, mode 2</td>\n<td align=\"right\">0,167</td>\n<td align=\"right\">—</td>\n<td align=\"right\">—</td>\n<td align=\"right\">—</td>\n</tr>\n<tr>\n<td>64³</td>\n<td>Jacobi-60</td>\n<td align=\"right\">0,553</td>\n<td align=\"right\">0,251</td>\n<td align=\"right\">0,067</td>\n<td align=\"right\">0,0028</td>\n</tr>\n<tr>\n<td>64³</td>\n<td>Jacobi-4</td>\n<td align=\"right\">0,325</td>\n<td align=\"right\">0,019</td>\n<td align=\"right\">0,532</td>\n<td align=\"right\">0,0206</td>\n</tr>\n<tr>\n<td>64³</td>\n<td>CyNFS tiny + 4</td>\n<td align=\"right\">0,562</td>\n<td align=\"right\">0,264</td>\n<td align=\"right\">0,172</td>\n<td align=\"right\">0,0069</td>\n</tr>\n<tr>\n<td>64³</td>\n<td>CyNFS balanced + 4</td>\n<td align=\"right\">0,629</td>\n<td align=\"right\">0,328</td>\n<td align=\"right\">0,146</td>\n<td align=\"right\">0,0058</td>\n</tr>\n<tr>\n<td>64³</td>\n<td>Latent, mode 2</td>\n<td align=\"right\">0,264</td>\n<td align=\"right\">—</td>\n<td align=\"right\">—</td>\n<td align=\"right\">—</td>\n</tr>\n<tr>\n<td>128³</td>\n<td>Jacobi-60</td>\n<td align=\"right\">4,829</td>\n<td align=\"right\">2,554</td>\n<td align=\"right\">0,234</td>\n<td align=\"right\">0,0074</td>\n</tr>\n<tr>\n<td>128³</td>\n<td>Jacobi-4</td>\n<td align=\"right\">2,495</td>\n<td align=\"right\">0,182</td>\n<td align=\"right\">0,640</td>\n<td align=\"right\">0,0285</td>\n</tr>\n<tr>\n<td>128³</td>\n<td>CyNFS tiny + 4</td>\n<td align=\"right\">4,141</td>\n<td align=\"right\">1,850</td>\n<td align=\"right\">0,293</td>\n<td align=\"right\">0,0091</td>\n</tr>\n<tr>\n<td>128³</td>\n<td>CyNFS balanced + 4</td>\n<td align=\"right\">4,556</td>\n<td align=\"right\">2,276</td>\n<td align=\"right\">0,247</td>\n<td align=\"right\">0,0076</td>\n</tr>\n<tr>\n<td>128³</td>\n<td>Latent, mode 2</td>\n<td align=\"right\">0,277</td>\n<td align=\"right\">—</td>\n<td align=\"right\">—</td>\n<td align=\"right\">—</td>\n</tr>\n</tbody></table>\n<p>En <code>Inline</code>, les temps de pression tiny / balanced sont de 0,18 / 0,27 ms à 32³, 0,93 / 1,35 ms à 64³ et 7,05 / 10,31 ms à 128³, pour les mêmes résidus qu’en <code>Batch</code>.</p>\n<p>À 128³ en tiny/batch : pyramide 0,07 ms ; caractéristiques 0,84 ms ; inférence 0,72 ms ; dispersion 0,03 ms ; quatre passes d’affinage 0,18 ms.</p>\n<h3 id=\"interpreter-les-resultats\">Interpréter les résultats<a class=\"heading-anchor\" href=\"#/fr/results/interpreter-les-resultats\" aria-label=\"Lien vers Interpréter les résultats\">#</a></h3><ul>\n<li>À budget égal de quatre passes de Jacobi, la prédiction divise le résidu par 2,2 à 3,6 et la divergence RMS par 3 à 3,7.</li>\n<li>À 128³, la pression neuronale coûte moins que Jacobi-60 : 1,85 contre 2,55 ms, ou 2,28 ms en balanced, avec un résidu balanced de 0,25 contre 0,23. À 32³ et 64³, Jacobi-60 est 2 à 4 fois plus précis, pour un coût similaire à 64³ ou seulement deux fois supérieur à 32³. Les petites grilles convergent bien et les coûts fixes y dominent.</li>\n<li>Les caractéristiques normalisées permettent de réutiliser un modèle 32³ à 64³ ou 128³. L’erreur augmente toutefois avec la résolution, comme pour les autres solveurs à coût fixe.</li>\n<li>Sans affinage, la prédiction seule laisse un résidu d’environ 0,68 à 64³. Le réseau représente les basses fréquences ; les deux à quatre passes de Jacobi retirent les erreurs de haute fréquence et font partie de la méthode.</li>\n<li>Le mode latent K = 32, grille latente 16³, coûte 0,17 à 0,28 ms par pas, sous l’objectif de 0,3 ms. Sa précision reste celle de 16³ : erreur de densité en évolution autonome d’environ 0,6 relatif sur une scène apprise. Le mouvement est plausible, sans trajectoire exacte.</li>\n</ul>\n<p>Les coupes <code>--dump-slices</code> proviennent d’une grille 64³, après 150 pas, en z = 32 : <code>gt_smoke_60jac.ppm</code>, <code>jacobi_4_only.ppm</code>, <code>cynfs_pressure_4polish.ppm</code> et <code>divergence_heatmap.ppm</code>. La comparaison de divergence utilise le même <code>u*</code> et la même échelle de couleur.</p>\n<table>\n<thead>\n<tr>\n<th>Mesure</th>\n<th align=\"right\">Jacobi-4</th>\n<th align=\"right\">CyNFS + 4</th>\n<th align=\"right\">Jacobi-60</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>Maximum de divergence absolue</td>\n<td align=\"right\">0,356</td>\n<td align=\"right\">0,163</td>\n<td align=\"right\">0,045</td>\n</tr>\n<tr>\n<td>Divergence RMS</td>\n<td align=\"right\">0,0098</td>\n<td align=\"right\">0,0059</td>\n<td align=\"right\">0,0029</td>\n</tr>\n<tr>\n<td>Masse de fumée après 150 pas</td>\n<td align=\"right\">6482</td>\n<td align=\"right\">6986</td>\n<td align=\"right\">7715</td>\n</tr>\n</tbody></table>\n<h2 id=\"smoke\">Coupe de fumée<a class=\"heading-anchor\" href=\"#/fr/results/smoke\" aria-label=\"Lien vers Coupe de fumée\">#</a></h2><p>Sortie réelle du benchmark : modèle neuronal de pression suivi de quatre passes de Jacobi, grille 64³ après 150 pas, coupe centrale selon Z. Il s’agit d’une coupe du champ de densité, pas d’un rendu volumétrique.</p>\n<figure data-cydoc-module=\"image\" data-cydoc-id=\"smoke-slice\" data-config=\"{&quot;id&quot;:&quot;smoke-slice&quot;,&quot;src&quot;:&quot;assets/neural-pressure.png&quot;,&quot;alt&quot;:&quot;Coupe centrale de densité d’une colonne de fumée autour d’un obstacle, pression neuronale et quatre passes de Jacobi&quot;,&quot;controls&quot;:&quot;minimal&quot;}\"><img src=\"assets/neural-pressure.png\" alt=\"Coupe centrale de densité d’une colonne de fumée autour d’un obstacle, pression neuronale et quatre passes de Jacobi\" loading=\"lazy\" decoding=\"async\"></figure><h2 id=\"divergence\">Comparaison de divergence<a class=\"heading-anchor\" href=\"#/fr/results/divergence\" aria-label=\"Lien vers Comparaison de divergence\">#</a></h2><p>Même vitesse intermédiaire et même échelle de couleur. De gauche à droite : Jacobi-4, CyNFS + 4, Jacobi-60. Les régions claires indiquent une divergence absolue plus élevée.</p>\n<figure data-cydoc-module=\"image\" data-cydoc-id=\"divergence-slice\" data-config=\"{&quot;id&quot;:&quot;divergence-slice&quot;,&quot;src&quot;:&quot;assets/divergence-comparison.png&quot;,&quot;alt&quot;:&quot;Comparaison de divergence absolue : Jacobi-4, CyNFS avec quatre passes, Jacobi-60&quot;,&quot;controls&quot;:&quot;minimal&quot;}\"><img src=\"assets/divergence-comparison.png\" alt=\"Comparaison de divergence absolue : Jacobi-4, CyNFS avec quatre passes, Jacobi-60\" loading=\"lazy\" decoding=\"async\"></figure>",
+      "text": "Mesures de référence # Ces mesures accompagnent l’implémentation initiale de CyNFS 0.1.0. Elles décrivent la machine et la scène indiquées ; reproduire le benchmark sur le matériel cible avant de choisir un solveur. RTX 3090, Windows, compilation Release, scène plume-obstacle (cylindre mobile dans une colonne ascendante, vent 0,1), 20 pas de chauffe puis 100 pas mesurés avec les horodatages GPU. Les modèles ont été entraînés à 32³ sur quatre scènes et 64 problèmes PCG, avec 1 500 étapes GPU chacun, environ 0,4 s. Les mêmes modèles sont utilisés à 64³ et 128³. Le résidu est ‖A p + d‖ / ‖d‖ après résolution : une valeur plus petite est meilleure. La colonne « divergence RMS » est la moyenne quadratique après projection. Reproduire avec cynfs-bench --steps 100 --warmup 20 --markdown results.md --dump-slices slices . Grille Méthode ms / pas Pression ms Résidu Divergence RMS 32³ Jacobi-60 0,186 0,125 0,028 0,0010 32³ Jacobi-4 0,071 0,010 0,405 0,0138 32³ CyNFS tiny + 4 0,133 0,067 0,125 0,0046 32³ CyNFS balanced + 4 0,136 0,075 0,118 0,0043 32³ Latent, mode 2 0,167 — — — 64³ Jacobi-60 0,553 0,251 0,067 0,0028 64³ Jacobi-4 0,325 0,019 0,532 0,0206 64³ CyNFS tiny + 4 0,562 0,264 0,172 0,0069 64³ CyNFS balanced + 4 0,629 0,328 0,146 0,0058 64³ Latent, mode 2 0,264 — — — 128³ Jacobi-60 4,829 2,554 0,234 0,0074 128³ Jacobi-4 2,495 0,182 0,640 0,0285 128³ CyNFS tiny + 4 4,141 1,850 0,293 0,0091 128³ CyNFS balanced + 4 4,556 2,276 0,247 0,0076 128³ Latent, mode 2 0,277 — — — En Inline , les temps de pression tiny / balanced sont de 0,18 / 0,27 ms à 32³, 0,93 / 1,35 ms à 64³ et 7,05 / 10,31 ms à 128³, pour les mêmes résidus qu’en Batch . À 128³ en tiny/batch : pyramide 0,07 ms ; caractéristiques 0,84 ms ; inférence 0,72 ms ; dispersion 0,03 ms ; quatre passes d’affinage 0,18 ms. Interpréter les résultats # À budget égal de quatre passes de Jacobi, la prédiction divise le résidu par 2,2 à 3,6 et la divergence RMS par 3 à 3,7. À 128³, la pression neuronale coûte moins que Jacobi-60 : 1,85 contre 2,55 ms, ou 2,28 ms en balanced, avec un résidu balanced de 0,25 contre 0,23. À 32³ et 64³, Jacobi-60 est 2 à 4 fois plus précis, pour un coût similaire à 64³ ou seulement deux fois supérieur à 32³. Les petites grilles convergent bien et les coûts fixes y dominent. Les caractéristiques normalisées permettent de réutiliser un modèle 32³ à 64³ ou 128³. L’erreur augmente toutefois avec la résolution, comme pour les autres solveurs à coût fixe. Sans affinage, la prédiction seule laisse un résidu d’environ 0,68 à 64³. Le réseau représente les basses fréquences ; les deux à quatre passes de Jacobi retirent les erreurs de haute fréquence et font partie de la méthode. Le mode latent K = 32, grille latente 16³, coûte 0,17 à 0,28 ms par pas, sous l’objectif de 0,3 ms. Sa précision reste celle de 16³ : erreur de densité en évolution autonome d’environ 0,6 relatif sur une scène apprise. Le mouvement est plausible, sans trajectoire exacte. Les coupes --dump-slices proviennent d’une grille 64³, après 150 pas, en z = 32 : gt_smoke_60jac.ppm , jacobi_4_only.ppm , cynfs_pressure_4polish.ppm et divergence_heatmap.ppm . La comparaison de divergence utilise le même u* et la même échelle de couleur. Mesure Jacobi-4 CyNFS + 4 Jacobi-60 Maximum de divergence absolue 0,356 0,163 0,045 Divergence RMS 0,0098 0,0059 0,0029 Masse de fumée après 150 pas 6482 6986 7715 Coupe de fumée # Sortie réelle du benchmark : modèle neuronal de pression suivi de quatre passes de Jacobi, grille 64³ après 150 pas, coupe centrale selon Z. Il s’agit d’une coupe du champ de densité, pas d’un rendu volumétrique. Comparaison de divergence # Même vitesse intermédiaire et même échelle de couleur. De gauche à droite : Jacobi-4, CyNFS + 4, Jacobi-60. Les régions claires indiquent une divergence absolue plus élevée.",
+      "headings": [
+        {
+          "id": "measurements",
+          "text": "Mesures de référence",
+          "level": 2
+        },
+        {
+          "id": "interpreter-les-resultats",
+          "text": "Interpréter les résultats",
+          "level": 3
+        },
+        {
+          "id": "smoke",
+          "text": "Coupe de fumée",
+          "level": 2
+        },
+        {
+          "id": "divergence",
+          "text": "Comparaison de divergence",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "searchSections": [
+        {
+          "anchor": "measurements",
+          "start": 23,
+          "end": 1796
+        },
+        {
+          "anchor": "interpreter-les-resultats",
+          "start": 1825,
+          "end": 3377
+        },
+        {
+          "anchor": "smoke",
+          "start": 3395,
+          "end": 3607
+        },
+        {
+          "anchor": "divergence",
+          "start": 3636,
+          "end": 3809
+        }
+      ],
+      "languages": [],
+      "code": "",
+      "assets": [
+        "assets/neural-pressure.png",
+        "assets/divergence-comparison.png"
+      ],
+      "links": [],
+      "kind": "guide",
+      "revision": "6fafa1f01c12"
+    },
+    {
+      "id": "training",
+      "title": "Entraîner les modèles",
+      "description": "Générer les données de référence et entraîner sur CPU ou Vulkan.",
+      "section": "Guide utilisateur",
+      "order": 4,
+      "sourceRevision": "1",
+      "parent": "overview",
+      "locale": "fr",
+      "html": "<h2 id=\"train\">Entraîner un modèle<a class=\"heading-anchor\" href=\"#/fr/training/train\" aria-label=\"Lien vers Entraîner un modèle\">#</a></h2><div class=\"code-block\"><div class=\"code-toolbar\"><span>text</span><button type=\"button\" data-copy-code>Copier</button></div><pre><code class=\"language-text\"><span class=\"code-line\" id=\"L1\" data-line=\"1\">cynfs-train --backend auto|gpu|cpu   --mode pressure|latent|both   --preset tiny|balanced</span><span class=\"code-line\" id=\"L2\" data-line=\"2\">            --grid N --scenes plume,obstacle,plume-obstacle --sim-steps N --sample-every N</span><span class=\"code-line\" id=\"L3\" data-line=\"3\">            --steps N --batch N --lr F --lambda F --polish N</span><span class=\"code-line\" id=\"L4\" data-line=\"4\">            --latent-grid N --latent-dim K --latent-frames N --latent-steps N</span><span class=\"code-line\" id=\"L5\" data-line=\"5\">            --in FILE --out FILE</span></code></pre></div><p>Les scènes sont simulées avec PCG. Tous les <code>sample-every</code> pas, l’outil enregistre un problème de projection : divergence <code>d</code>, cellules solides, stencil et pression de référence PCG.</p>\n<p>Pour chaque cellule, avec <code>n_f</code> cellules fluides, la sortie <code>q</code> du réseau et la cible normalisée <code>q_GT = p_PCG / (s K)</code> :</p>\n<div class=\"code-block\"><div class=\"code-toolbar\"><span>text</span><button type=\"button\" data-copy-code>Copier</button></div><pre><code class=\"language-text\"><span class=\"code-line\" id=\"code-2-L1\" data-line=\"1\">r    = d / s + K · A q</span><span class=\"code-line\" id=\"code-2-L2\" data-line=\"2\">L    = w_L2 / n_f · Σ (q − q_GT)² + λ / n_f · Σ r²</span><span class=\"code-line\" id=\"code-2-L3\" data-line=\"3\">∂L/∂q = 2 w_L2 / n_f · (q − q_GT) + 2 λ K / n_f · Aᵀ r</span></code></pre></div><p><code>r</code> représente la divergence normalisée restante après projection. La matrice A est symétrique. Le gradient est transmis à CyNNL comme gradient de perte externe. Les cellules du lot sont choisies par <code>batchCell(seed, i, N)</code>, avec le même hachage PCG sur CPU et GPU.</p>\n<ul>\n<li><strong>CPU</strong> : <code>CpuNetwork</code> réalise la propagation avant et arrière avec le gradient externe.</li>\n<li><strong>GPU</strong> : entraînement Split Forward/Backward. Pour un échantillon, calcul des caractéristiques et inférence de la grille entière, puis deux passes de perte/gradient (<code>A q</code>, ensuite <code>Aᵀ r</code> et sommes partielles), rassemblement des lignes du lot, <code>recordTrainForward</code> puis <code>recordTrainBackward(gradScale = N/B)</code>.</li>\n</ul>\n<p>Mesures de référence sur RTX 3090 : environ 0,4 s pour 1 500 étapes à 32³, contre environ 10 s sur CPU. Avec les mêmes poids initiaux et les mêmes lots, la première perte CPU/GPU concorde à 2 % près. Ces mesures dépendent de la machine.</p>\n<p>Pour le modèle latent, l’outil calcule la PCA des images simulées, puis entraîne le réseau sur les paires latentes consécutives avec une perte L2. Le rapport donne l’erreur de reconstruction PCA et l’erreur relative de densité d’une évolution autonome sur la première scène d’entraînement. Utiliser <code>--in</code> pour charger un modèle existant et <code>--out</code> pour enregistrer le résultat.</p>\n",
+      "text": "Entraîner un modèle # text Copier cynfs-train --backend auto|gpu|cpu --mode pressure|latent|both --preset tiny|balanced --grid N --scenes plume,obstacle,plume-obstacle --sim-steps N --sample-every N --steps N --batch N --lr F --lambda F --polish N --latent-grid N --latent-dim K --latent-frames N --latent-steps N --in FILE --out FILE Les scènes sont simulées avec PCG. Tous les sample-every pas, l’outil enregistre un problème de projection : divergence d , cellules solides, stencil et pression de référence PCG. Pour chaque cellule, avec n_f cellules fluides, la sortie q du réseau et la cible normalisée q_GT = p_PCG / (s K) : text Copier r = d / s + K · A q L = w_L2 / n_f · Σ (q − q_GT)² + λ / n_f · Σ r² ∂L/∂q = 2 w_L2 / n_f · (q − q_GT) + 2 λ K / n_f · Aᵀ r r représente la divergence normalisée restante après projection. La matrice A est symétrique. Le gradient est transmis à CyNNL comme gradient de perte externe. Les cellules du lot sont choisies par batchCell(seed, i, N) , avec le même hachage PCG sur CPU et GPU. CPU : CpuNetwork réalise la propagation avant et arrière avec le gradient externe. GPU : entraînement Split Forward/Backward. Pour un échantillon, calcul des caractéristiques et inférence de la grille entière, puis deux passes de perte/gradient ( A q , ensuite Aᵀ r et sommes partielles), rassemblement des lignes du lot, recordTrainForward puis recordTrainBackward(gradScale = N/B) . Mesures de référence sur RTX 3090 : environ 0,4 s pour 1 500 étapes à 32³, contre environ 10 s sur CPU. Avec les mêmes poids initiaux et les mêmes lots, la première perte CPU/GPU concorde à 2 % près. Ces mesures dépendent de la machine. Pour le modèle latent, l’outil calcule la PCA des images simulées, puis entraîne le réseau sur les paires latentes consécutives avec une perte L2. Le rapport donne l’erreur de reconstruction PCA et l’erreur relative de densité d’une évolution autonome sur la première scène d’entraînement. Utiliser --in pour charger un modèle existant et --out pour enregistrer le résultat. cynfs-train --backend auto|gpu|cpu --mode pressure|latent|both --preset tiny|balanced --grid N --scenes plume,obstacle,plume-obstacle --sim-steps N --sample-every N --steps N --batch N --lr F --lambda F --polish N --latent-grid N --latent-dim K --latent-frames N --latent-steps N --in FILE --out FILE r = d / s + K · A q L = w_L2 / n_f · Σ (q − q_GT)² + λ / n_f · Σ r² ∂L/∂q = 2 w_L2 / n_f · (q − q_GT) + 2 λ K / n_f · Aᵀ r",
+      "headings": [
+        {
+          "id": "train",
+          "text": "Entraîner un modèle",
+          "level": 2
+        }
+      ],
+      "anchors": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "code-2-L1",
+        "code-2-L2",
+        "code-2-L3"
+      ],
+      "searchSections": [
+        {
+          "anchor": "train",
+          "start": 22,
+          "end": 2025
+        }
+      ],
+      "languages": [
+        "text"
+      ],
+      "code": "cynfs-train --backend auto|gpu|cpu   --mode pressure|latent|both   --preset tiny|balanced\n            --grid N --scenes plume,obstacle,plume-obstacle --sim-steps N --sample-every N\n            --steps N --batch N --lr F --lambda F --polish N\n            --latent-grid N --latent-dim K --latent-frames N --latent-steps N\n            --in FILE --out FILE\nr    = d / s + K · A q\nL    = w_L2 / n_f · Σ (q − q_GT)² + λ / n_f · Σ r²\n∂L/∂q = 2 w_L2 / n_f · (q − q_GT) + 2 λ K / n_f · Aᵀ r",
+      "assets": [],
+      "links": [],
+      "kind": "guide",
+      "revision": "60b7e87c8fe3"
+    },
+    {
+      "id": "troubleshooting",
+      "title": "Dépannage",
+      "description": "Résoudre les problèmes de compilation, de chargement et de simulation.",
+      "section": "Guide utilisateur",
+      "order": 9,
+      "sourceRevision": "1",
+      "parent": "getting-started",
+      "locale": "fr",
+      "html": "<h2 id=\"symptoms\">Résoudre un problème<a class=\"heading-anchor\" href=\"#/fr/troubleshooting/symptoms\" aria-label=\"Lien vers Résoudre un problème\">#</a></h2><table>\n<thead>\n<tr>\n<th>Symptôme</th>\n<th>Vérification et correction</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>CMake ne trouve pas CyNNL</td>\n<td>Placer CyNNL ≥ 0.4.0 dans <code>../CyNNL</code>, passer <code>-DCYNNL_DIR=...</code> ou utiliser un paquet installé avec <code>-DCYNFS_USE_INSTALLED_CYNNL=ON</code>.</td>\n</tr>\n<tr>\n<td>SDK ou périphérique Vulkan absent</td>\n<td>Choisir <code>cpu-release</code> ou <code>-DCYNFS_ENABLE_VULKAN=OFF</code>. La bibliothèque CPU ne demande ni Vulkan ni Slang.</td>\n</tr>\n<tr>\n<td><code>slangc</code> absent</td>\n<td>Définir <code>CYNNL_SLANGC_PATH</code> vers un compilateur existant ou configurer la résolution du SDK indiquée dans le guide de compilation.</td>\n</tr>\n<tr>\n<td>Modification d’en-tête ignorée par MSVC/Ninja</td>\n<td>Définir <code>VSLANG=1033</code> avant configuration et compilation. Reconfigurer dans un nouveau dossier si des objets périmés subsistent.</td>\n</tr>\n<tr>\n<td>Création d’une session neuronale impossible</td>\n<td>Vérifier le résultat du chargement et la présence du modèle de pression ou latent requis par le mode choisi. Conserver le modèle vivant.</td>\n</tr>\n<tr>\n<td><code>ChecksumMismatch</code> au chargement</td>\n<td>Obtenir ou enregistrer un fichier <code>.cynfs</code> valide ; ne pas modifier le binaire et ne pas contourner les CRC.</td>\n</tr>\n<tr>\n<td>PCG refusé sur GPU</td>\n<td>Utiliser Jacobi, Gauss-Seidel rouge-noir ou la pression neuronale. PCG fonctionne uniquement sur CPU.</td>\n</tr>\n<tr>\n<td>Pression neuronale lente ou mémoire élevée</td>\n<td>Préférer <code>Batch</code> pour le débit. Sa mémoire de caractéristiques augmente avec le nombre de cellules ; <code>Inline</code> consomme moins de mémoire temporaire mais est plus lent sur la RTX 3090 de référence.</td>\n</tr>\n<tr>\n<td>Fumée instable ou perte de masse</td>\n<td>Vérifier les limites, sources, résidu et nombre de passes d’affinage. L’advection ne conserve pas exactement la masse. Une prédiction neuronale demande 2 à 4 passes de Jacobi.</td>\n</tr>\n<tr>\n<td>Mouvement latent inadapté</td>\n<td>Employer des scènes d’entraînement proches des commandes souhaitées, puis augmenter résolution ou dimension latente dans les limites prévues. Ce mode reste une approximation.</td>\n</tr>\n</tbody></table>\n<p>Consulter les <a href=\"#/fr/overview/limitations\">limites connues</a> et les <a href=\"#/fr/results/measurements\">mesures des solveurs</a> pour choisir un budget de qualité.</p>\n",
+      "text": "Résoudre un problème # Symptôme Vérification et correction CMake ne trouve pas CyNNL Placer CyNNL ≥ 0.4.0 dans ../CyNNL , passer -DCYNNL_DIR=... ou utiliser un paquet installé avec -DCYNFS_USE_INSTALLED_CYNNL=ON . SDK ou périphérique Vulkan absent Choisir cpu-release ou -DCYNFS_ENABLE_VULKAN=OFF . La bibliothèque CPU ne demande ni Vulkan ni Slang. slangc absent Définir CYNNL_SLANGC_PATH vers un compilateur existant ou configurer la résolution du SDK indiquée dans le guide de compilation. Modification d’en-tête ignorée par MSVC/Ninja Définir VSLANG=1033 avant configuration et compilation. Reconfigurer dans un nouveau dossier si des objets périmés subsistent. Création d’une session neuronale impossible Vérifier le résultat du chargement et la présence du modèle de pression ou latent requis par le mode choisi. Conserver le modèle vivant. ChecksumMismatch au chargement Obtenir ou enregistrer un fichier .cynfs valide ; ne pas modifier le binaire et ne pas contourner les CRC. PCG refusé sur GPU Utiliser Jacobi, Gauss-Seidel rouge-noir ou la pression neuronale. PCG fonctionne uniquement sur CPU. Pression neuronale lente ou mémoire élevée Préférer Batch pour le débit. Sa mémoire de caractéristiques augmente avec le nombre de cellules ; Inline consomme moins de mémoire temporaire mais est plus lent sur la RTX 3090 de référence. Fumée instable ou perte de masse Vérifier les limites, sources, résidu et nombre de passes d’affinage. L’advection ne conserve pas exactement la masse. Une prédiction neuronale demande 2 à 4 passes de Jacobi. Mouvement latent inadapté Employer des scènes d’entraînement proches des commandes souhaitées, puis augmenter résolution ou dimension latente dans les limites prévues. Ce mode reste une approximation. Consulter les limites connues et les mesures des solveurs pour choisir un budget de qualité.",
+      "headings": [
+        {
+          "id": "symptoms",
+          "text": "Résoudre un problème",
+          "level": 2
+        }
+      ],
+      "anchors": [],
+      "searchSections": [
+        {
+          "anchor": "symptoms",
+          "start": 23,
+          "end": 1843
+        }
+      ],
+      "languages": [],
+      "code": "",
+      "assets": [],
+      "links": [
+        "#/fr/overview/limitations",
+        "#/fr/results/measurements"
+      ],
+      "kind": "guide",
+      "revision": "994e8b8c791c"
+    }
+  ]
+}
