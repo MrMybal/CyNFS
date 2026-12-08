@@ -1,0 +1,3 @@
+build/
+*.cynfs
+!tests/**/*.cynfs
