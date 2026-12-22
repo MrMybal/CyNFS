@@ -17,7 +17,7 @@ float CpuPressurePredictor::predict(const cynnl::CpuNetwork& net, const Pressure
     buildDivergencePyramid(div, obs, info.pyramidLevels, pyramid_);
     const size_t n = obs.dims.cellCount();
     const float s = pyramid_.scale;
-    if (!(s > 0.0f)) {
+    if (!(s > 0.0f && std::isfinite(s))) {
         std::fill(p.begin(), p.end(), 0.0f);
         return 0.0f;
     }
@@ -191,7 +191,7 @@ Status CpuNfsSession::solvePressure() {
     }
     m.stats.solverIterations = r.iterations;
     m.stats.solverResidual = r.relativeResidual;
-    if (r.diverged) {
+    if (r.diverged || !std::isfinite(r.relativeResidual)) {
         return Status::error(StatusCode::OutOfRange, "solvePressure: the pressure solver diverged; the fields hold "
                                                      "values it cannot use (see reset())");
     }
@@ -219,10 +219,19 @@ Status CpuNfsSession::step() {
         if (solved.code == StatusCode::InvalidArgument) return solved;
         project(); // also with the pressure of a solver that diverged: the best one it met
         endStep();
-        return solved;
+        return solved.ok() ? checkState() : solved;
     }
     endStep();
-    return Status::success();
+    return checkState();
+}
+
+Status CpuNfsSession::checkState() const {
+    const Impl& m = *impl_;
+    const bool sound = m.desc.mode == SimMode::NeuralLatentFluid
+                           ? isFinite(m.z) && isFinite(m.state.density) && isFinite(m.cellVel)
+                           : isFinite(m.state);
+    if (sound) return Status::success();
+    return Status::error(StatusCode::OutOfRange, "CpuNfsSession: the state has non-finite values (see reset())");
 }
 
 void CpuNfsSession::endStep() {

@@ -87,6 +87,11 @@ Status makeKernel(const cynnl::vk::VkContext& ctx, const IShaderBinarySource* sr
 
 } // namespace
 
+Status checkStepStats(const GpuStepStats& stats) {
+    if (stats.nonFinite == 0u) return Status::success();
+    return Status::error(StatusCode::OutOfRange, "VkNfsSession: the state has non-finite values (see reset())");
+}
+
 Result<NfsKernels> NfsKernels::create(const cynnl::vk::VkContext& ctx, const IShaderBinarySource* source) {
     NfsKernels k{};
     struct Entry {
@@ -103,7 +108,7 @@ Result<NfsKernels> NfsKernels::create(const cynnl::vk::VkContext& ctx, const ISh
         {"nfs_forces", 7, 16, &k.forces},
         {"nfs_advect", 12, 20, &k.advect},
         {"nfs_boundary", 8, 16, &k.boundary},
-        {"nfs_divergence", 7, 16, &k.divergence},
+        {"nfs_divergence", 9, 16, &k.divergence},
         {"nfs_jacobi", 5, 16, &k.jacobi},
         {"nfs_rbgs", 4, 16, &k.rbgs},
         {"nfs_project", 4, 16, &k.project},

@@ -294,6 +294,7 @@ DivergenceStats divergenceStats(std::span<const float> div, const ObstacleField&
         sum2 += v * v;
         ++st.fluidCells;
     }
+    if (std::isnan(sum2)) st.maxAbs = sum2; // std::max skips NaN
     st.rms = st.fluidCells ? std::sqrt(sum2 / st.fluidCells) : 0.0;
     return st;
 }

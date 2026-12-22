@@ -64,7 +64,7 @@ constexpr VkBufferUsageFlags kStagingUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | 
 constexpr VkMemoryPropertyFlags kHostMem = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 
 constexpr uint32_t kFieldU = 0, kFieldV = 1, kFieldW = 2, kFieldDensity = 3, kFieldTemperature = 4;
-constexpr uint32_t kStatBefore = 0, kStatAfter = 1;
+constexpr uint32_t kStatBefore = 0, kStatAfter = 1; // words of GpuStepStats
 
 uint64_t align256(uint64_t v) { return (v + 255u) & ~uint64_t(255u); }
 
@@ -162,6 +162,7 @@ struct VkNfsSession::Impl {
         }
         fillFloat(cmd, p[0], 0.0f);
         fillFloat(cmd, p[1], 0.0f);
+        fillFloat(cmd, stats, 0.0f);
         if (hasLatent) fillFloat(cmd, cellVel, 0.0f);
         if (pendingLatentInit && !latentZ0.empty()) {
             ctx.table().vkCmdUpdateBuffer(cmd, latentZ.handle(), 0, latentZ0.size() * sizeof(float), latentZ0.data());
@@ -668,7 +669,8 @@ Status VkNfsSession::recordPrepareProjection(VkCommandBuffer cmd) {
     Impl& m = *impl_;
     const PcComp pc{kStatBefore, 0, 0, 0};
     if (auto st = m.run(cmd, m.k.divergence,
-                        {m.grid(), m.solid.slice(), m.f(kFieldU), m.f(kFieldV), m.f(kFieldW), m.div.slice(), m.stats.slice()},
+                        {m.grid(), m.solid.slice(), m.f(kFieldU), m.f(kFieldV), m.f(kFieldW), m.div.slice(),
+                         m.stats.slice(), m.f(kFieldDensity), m.f(kFieldTemperature)},
                         &pc, sizeof(pc), m.cellCount);
         !st.ok()) {
         return st;
@@ -806,7 +808,7 @@ Status VkNfsSession::recordProject(VkCommandBuffer cmd) {
     const PcComp pc{kStatAfter, 0, 0, 0};
     if (auto st = m.run(cmd, m.k.divergence,
                         {m.grid(), m.solid.slice(), m.f(kFieldU), m.f(kFieldV), m.f(kFieldW), m.divAfter.slice(),
-                         m.stats.slice()},
+                         m.stats.slice(), m.f(kFieldDensity), m.f(kFieldTemperature)},
                         &pc, sizeof(pc), m.cellCount);
         !st.ok()) {
         return st;
@@ -891,7 +893,15 @@ Status VkNfsSession::step(VkQueue queue, VkCommandPool pool, uint32_t steps) {
         !st.ok()) {
         return st;
     }
-    return rec;
+    return rec.ok() ? checkState(queue, pool) : rec;
+}
+
+Status VkNfsSession::checkState(VkQueue queue, VkCommandPool pool) const {
+    const Impl& m = *impl_;
+    if (m.pendingInit) return Status::success(); // nothing computed yet
+    GpuStepStats s{};
+    if (auto st = downloadBytes(m.ctx, queue, pool, m.stats, &s, sizeof(s)); !st.ok()) return st;
+    return checkStepStats(s);
 }
 
 Status VkNfsSession::uploadState(VkQueue queue, VkCommandPool pool, const FluidState& s) {
@@ -972,8 +982,8 @@ Status VkNfsSession::readStats(VkQueue queue, VkCommandPool pool, StepStats& out
     const Impl& m = *impl_;
     out = StepStats{};
     if (m.desc.mode != SimMode::NeuralPressureProjection) return Status::success();
-    uint32_t raw[4]{};
-    if (auto st = downloadBytes(m.ctx, queue, pool, m.stats, raw, sizeof(raw)); !st.ok()) return st;
+    GpuStepStats raw{};
+    if (auto st = downloadBytes(m.ctx, queue, pool, m.stats, &raw, sizeof(raw)); !st.ok()) return st;
     std::vector<float> ids, d0, d1, p;
     if (auto st = downloadField(queue, pool, Field::SolidId, ids); !st.ok()) return st;
     if (auto st = downloadField(queue, pool, Field::Divergence, d0); !st.ok()) return st;
@@ -987,7 +997,7 @@ Status VkNfsSession::readStats(VkQueue queue, VkCommandPool pool, StepStats& out
     if (obs.obstacles.size() > kMaxObstacles) obs.obstacles.resize(kMaxObstacles);
     out.before = divergenceStats(d0, obs);
     out.after = divergenceStats(d1, obs);
-    out.divergenceScale = std::bit_cast<float>(raw[kStatBefore]);
+    out.divergenceScale = raw.maxDivergenceBefore;
     out.solverIterations = m.desc.solver == PressureSolver::Neural ? m.desc.polishIterations : m.desc.iterations;
     PoissonSystem sys;
     buildPoissonSystem(m.dims, obs, m.desc.boundary.openMask(), sys);
@@ -1009,6 +1019,7 @@ BufferSlice VkNfsSession::pressureBuffer() const noexcept { return impl_->p[impl
 BufferSlice VkNfsSession::divergenceBuffer() const noexcept { return impl_->div.slice(); }
 BufferSlice VkNfsSession::solidBuffer() const noexcept { return impl_->solid.slice(); }
 BufferSlice VkNfsSession::cellVelocityBuffer() const noexcept { return impl_->cellVel.slice(); }
+BufferSlice VkNfsSession::statsBuffer() const noexcept { return impl_->stats.slice(); }
 const VkNfsSessionCreateInfo& VkNfsSession::desc() const noexcept { return impl_->desc; }
 const GridDims& VkNfsSession::dims() const noexcept { return impl_->dims; }
 float VkNfsSession::time() const noexcept { return impl_->time; }

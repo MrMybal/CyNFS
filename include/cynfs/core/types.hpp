@@ -174,6 +174,7 @@ enum class NeuralPreset : uint32_t {
 [[nodiscard]] uint32_t neuralPresetWidth(NeuralPreset p) noexcept;
 
 // Statistics of one simulation step / pressure solve.
+// maxAbs and rms are NaN or infinite when the divergence of a fluid cell is.
 struct DivergenceStats {
     double maxAbs = 0.0;
     double rms = 0.0;

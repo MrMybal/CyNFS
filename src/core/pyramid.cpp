@@ -29,7 +29,9 @@ PyramidLayout makePyramidLayout(const GridDims& dims, uint32_t levels) {
 float divergenceScale(std::span<const float> div, const ObstacleField& obs) {
     float m = 0.0f;
     for (size_t c = 0; c < div.size(); ++c) {
-        if (obs.solidId[c] == 0u) m = std::max(m, std::fabs(div[c]));
+        if (obs.solidId[c] != 0u) continue;
+        if (std::isnan(div[c])) return div[c]; // as the GPU: NaN is above every number
+        m = std::max(m, std::fabs(div[c]));
     }
     return m;
 }

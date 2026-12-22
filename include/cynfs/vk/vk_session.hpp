@@ -126,7 +126,12 @@ public:
     void endStep() noexcept; // advances time / frame (recordStep calls it)
 
     // --- Synchronous helpers (one-shot command buffer, submit, wait) ---------------------------
+    // step(): records `steps` steps, waits, then returns checkState().
     Status step(VkQueue queue, VkCommandPool pool, uint32_t steps = 1);
+    // OutOfRange when a value of the state was NaN or infinite at the end of the last step submitted.
+    // Call reset(), or uploadState(). Without waiting: copy statsBuffer() to the host with the step
+    // and give it to checkStepStats().
+    Status checkState(VkQueue queue, VkCommandPool pool) const;
     Status uploadState(VkQueue queue, VkCommandPool pool, const FluidState& state); // finite values only
     Status downloadState(VkQueue queue, VkCommandPool pool, FluidState& state) const;
     Status downloadField(VkQueue queue, VkCommandPool pool, Field field, std::vector<float>& out) const;
@@ -144,6 +149,7 @@ public:
     [[nodiscard]] cynnl::vk::BufferSlice divergenceBuffer() const noexcept;
     [[nodiscard]] cynnl::vk::BufferSlice solidBuffer() const noexcept;
     [[nodiscard]] cynnl::vk::BufferSlice cellVelocityBuffer() const noexcept;
+    [[nodiscard]] cynnl::vk::BufferSlice statsBuffer() const noexcept; // GpuStepStats of the last step
 
     [[nodiscard]] const VkNfsSessionCreateInfo& desc() const noexcept;
     [[nodiscard]] const GridDims& dims() const noexcept;

@@ -125,6 +125,64 @@ TEST_CASE("B1: sampling and slices take NaN and infinite values without an inval
     CHECK_FALSE(densitySlice({4, 4, 4}, bad, 0, {}).empty());
 }
 
+TEST_CASE("A1: a step tells that the state is no longer finite, and reset() repairs the session") {
+    const SceneParams sc = plume();
+    const GridDims d{12, 14, 10};
+    const auto lost = [](const Status& st) { return st.code == StatusCode::OutOfRange; };
+    for (PressureSolver solver : {PressureSolver::Jacobi, PressureSolver::RedBlackGaussSeidel, PressureSolver::Pcg}) {
+        auto sr = makeSceneSession(sc, d, solver, 20);
+        REQUIRE(sr.ok());
+        CpuNfsSession& s = sr.value();
+        CHECK(s.checkState().ok());
+        REQUIRE(runScene(s, sc, 3).ok());
+        // Finite host values whose sums overflow.
+        const float big = std::numeric_limits<float>::max();
+        SourceDesc jets[2];
+        jets[0].centerX = 3.0f;
+        jets[1].centerX = 9.0f;
+        for (SourceDesc& j : jets) {
+            j.centerY = 7.0f;
+            j.centerZ = 5.0f;
+        }
+        jets[0].velX = jets[0].velY = big;
+        jets[1].velX = jets[1].velY = -big;
+        REQUIRE(s.setSources(jets).ok());
+        CHECK(lost(s.step()));
+        CHECK(lost(s.checkState()));
+        CHECK_FALSE(std::isfinite(s.lastStats().before.maxAbs));
+        CHECK(s.frame() == 4u); // the step is counted
+        s.reset();
+        CHECK(s.checkState().ok());
+        CHECK(runScene(s, sc, 3).ok());
+        // A quantity that does not act on the speeds.
+        SimParams growing = s.params();
+        growing.buoyancyDensity = 0.0f;
+        growing.densityDissipation = -1.0f;
+        REQUIRE(s.setParams(growing).ok());
+        for (float& v : s.mutableState().density) v = big;
+        CHECK(lost(s.step()));
+        CHECK(isFinite(s.state().u));
+    }
+}
+
+TEST_CASE("A1: the statistics do not hide a cell that is not finite") {
+    ObstacleField obs;
+    buildObstacleField({4, 4, 4}, {}, {}, obs);
+    PoissonSystem sys;
+    buildPoissonSystem({4, 4, 4}, obs, 63u, sys);
+    std::vector<float> div(64, 0.5f);
+    const std::vector<float> p(64, 0.0f);
+    CHECK(divergenceStats(div, obs).maxAbs == 0.5);
+    CHECK(divergenceScale(div, obs) == 0.5f);
+    for (float bad : {kNaN, kInf, -kInf}) {
+        div[20] = bad;
+        CHECK_FALSE(std::isfinite(divergenceStats(div, obs).maxAbs));
+        CHECK_FALSE(std::isfinite(divergenceStats(div, obs).rms));
+        CHECK_FALSE(std::isfinite(divergenceScale(div, obs)));
+        CHECK_FALSE(std::isfinite(poissonRelativeResidual(sys, div, p)));
+    }
+}
+
 TEST_CASE("B1: reset() gives back the state of create(), whatever the fields hold") {
     for (ScenePreset preset : {ScenePreset::PlumeAroundObstacle, ScenePreset::MovingObstacle}) {
         SceneParams sc{};

@@ -47,6 +47,17 @@ struct GpuScene {
 };
 static_assert(sizeof(GpuScene) == kSceneBytes, "GpuScene layout");
 
+// What a step leaves in VkNfsSession::statsBuffer().
+struct GpuStepStats {
+    float maxDivergenceBefore = 0.0f; // max |div| over the fluid cells before / after the projection;
+    float maxDivergenceAfter = 0.0f;  // NaN or infinite when a cell is
+    uint32_t nonFinite = 0;           // 1: a speed, density or temperature is not finite after the step
+    uint32_t reserved = 0;
+};
+static_assert(sizeof(GpuStepStats) == 16, "GpuStepStats: 4 words");
+// OutOfRange when the state of the session is no longer usable: see VkNfsSession::reset().
+[[nodiscard]] Status checkStepStats(const GpuStepStats& stats);
+
 // Fills the grid block from the simulation description (decay factors 1 / (1 + dt k), pyramid
 // layout of `levels` levels; levels = 0 leaves the pyramid empty).
 [[nodiscard]] GpuGrid makeGpuGrid(const GridDims& dims, const DomainBoundary& boundary, const SimParams& params,

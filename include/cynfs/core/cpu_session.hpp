@@ -84,8 +84,12 @@ public:
     // The scene, the parameters, the solver and the model are kept.
     void reset();
 
-    // One full step (mode 1 or 2).
+    // One full step (mode 1 or 2). OutOfRange: the step is done, but its result is not usable (a field
+    // is not finite, or the pressure solver diverged). Call reset(), or give a sound state back.
     Status step();
+    // What step() checks at its end, for hosts that call the stages: OutOfRange when a value of the
+    // state is NaN or infinite.
+    [[nodiscard]] Status checkState() const;
 
     // Mode 1 stages (step() = beginStep + advect + prepareProjection + solvePressure + project + endStep).
     void beginStep();        // obstacles, sources, forces

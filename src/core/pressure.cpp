@@ -122,7 +122,7 @@ double poissonRelativeResidual(const PoissonSystem& sys, std::span<const float> 
         r2 += r * r;
         b2 += double(div[c]) * double(div[c]);
     }
-    return b2 > 0.0 ? std::sqrt(r2 / b2) : 0.0;
+    return b2 != 0.0 ? std::sqrt(r2 / b2) : 0.0; // NaN when a value is not finite
 }
 
 PressureSolveResult solveJacobi(const PoissonSystem& sys, std::span<const float> div, std::span<float> p,

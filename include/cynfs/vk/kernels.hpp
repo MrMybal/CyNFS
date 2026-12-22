@@ -28,7 +28,7 @@ struct NfsKernels {
     cynnl::vk::ComputeKernel forces;         // grid, sources, solid, density, temperature, vort, face | {comp}
     cynnl::vk::ComputeKernel advect;         // grid, u, v, w, {src, hat, tilde, dst} x 2 | {which, pass, sl, decay x 2}
     cynnl::vk::ComputeKernel boundary;       // grid, obstacles, solid, u, v, w, density, temperature | {comp}
-    cynnl::vk::ComputeKernel divergence;     // grid, solid, u, v, w, div, stats | {slot}
+    cynnl::vk::ComputeKernel divergence;     // grid, solid, u, v, w, div, stats, density, temperature | {slot}
     cynnl::vk::ComputeKernel jacobi;         // grid, stencil, div, pIn, pOut | {omega}
     cynnl::vk::ComputeKernel rbgs;           // grid, stencil, div, p | {color, omega}
     cynnl::vk::ComputeKernel project;        // grid, solid, p, face | {comp}

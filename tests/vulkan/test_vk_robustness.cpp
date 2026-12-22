@@ -101,7 +101,7 @@ TEST_CASE("vulkan B1: reset() restarts the simulation from the state of create()
         jets[1].centerX = 0.7f;
         jets[1].velX = jets[1].velY = -big;
         REQUIRE(s.setSources(jets).ok());
-        REQUIRE(s.step(host->queue(), host->commandPool(), 2).ok());
+        CHECK(s.step(host->queue(), host->commandPool(), 2).code == StatusCode::OutOfRange);
         REQUIRE(s.downloadState(host->queue(), host->commandPool(), again).ok());
         CHECK_FALSE(isFinite(again));
         s.reset();
@@ -112,4 +112,33 @@ TEST_CASE("vulkan B1: reset() restarts the simulation from the state of create()
         CHECK(isFinite(again));
         CHECK(sameState(first, again));
     }
+}
+
+TEST_CASE("vulkan A1: a step tells that a density is no longer finite") {
+    CYNFS_REQUIRE_GPU();
+    SceneParams sc{};
+    auto gr = makeVkSceneSession(*host, sc, {16, 16, 16}, PressureSolver::Jacobi, 20);
+    REQUIRE(gr.ok());
+    vk::VkNfsSession& s = gr.value();
+    CHECK(s.checkState(host->queue(), host->commandPool()).ok()); // before the first step
+    FluidState st;
+    st.resize({16, 16, 16});
+    REQUIRE(s.uploadState(host->queue(), host->commandPool(), st).ok());
+    CHECK(s.checkState(host->queue(), host->commandPool()).ok()); // no step yet either
+    REQUIRE(s.step(host->queue(), host->commandPool(), 3).ok());
+    // The density overflows but does not act on the speeds: the divergence alone cannot tell.
+    SimParams growing = s.desc().params;
+    growing.buoyancyDensity = 0.0f;
+    growing.densityDissipation = -1.0f;
+    REQUIRE(s.setParams(growing).ok());
+    st.density.assign(st.density.size(), std::numeric_limits<float>::max());
+    REQUIRE(s.uploadState(host->queue(), host->commandPool(), st).ok());
+    CHECK(s.step(host->queue(), host->commandPool()).code == StatusCode::OutOfRange);
+    StepStats stats;
+    REQUIRE(s.readStats(host->queue(), host->commandPool(), stats).ok());
+    CHECK(std::isfinite(stats.after.maxAbs));
+    growing.densityDissipation = 0.0f;
+    REQUIRE(s.setParams(growing).ok());
+    s.reset();
+    CHECK(s.step(host->queue(), host->commandPool(), 3).ok());
 }
