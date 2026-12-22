@@ -627,21 +627,22 @@ Status VkNfsSession::recordAdvect(VkCommandBuffer cmd) {
     const float dv = 1.0f / (1.0f + prm.dt * prm.velocityDissipation);
     const float dd = 1.0f / (1.0f + prm.dt * prm.densityDissipation);
     const float dT = 1.0f / (1.0f + prm.dt * prm.temperatureDissipation);
-    const float decay[5] = {dv, dv, dv, dd, dT};
     const bool sl = prm.advection == AdvectionScheme::SemiLagrangian;
-    const uint32_t passes = sl ? 1u : 3u;
+    const uint32_t passes = sl ? 1u : 2u;
     const uint32_t src = m.cur, dst = 1u - m.cur;
     for (uint32_t pass = 0; pass < passes; ++pass) {
-        for (uint32_t fi = 0; fi < 5; ++fi) {
+        for (uint32_t which = 0; which < 4; ++which) { // U, V, W, then density and temperature together
+            const uint32_t a = which, b = which < 3u ? which : uint32_t(kFieldTemperature);
             struct {
                 uint32_t which, pass, semiLagrangian;
-                float decay;
-            } pc{fi < 3u ? fi : 3u, pass, sl ? 1u : 0u, decay[fi]};
+                float decayA, decayB;
+            } pc{which, pass, sl ? 1u : 0u, which < 3u ? dv : dd, dT};
             if (auto st = m.run(cmd, m.k.advect,
                                 {m.grid(), m.fields[src][kFieldU].slice(), m.fields[src][kFieldV].slice(),
-                                 m.fields[src][kFieldW].slice(), m.fields[src][fi].slice(), m.hat[fi].slice(),
-                                 m.tilde[fi].slice(), m.fields[dst][fi].slice()},
-                                &pc, sizeof(pc), m.fieldCount[fi]);
+                                 m.fields[src][kFieldW].slice(), m.fields[src][a].slice(), m.hat[a].slice(),
+                                 m.tilde[a].slice(), m.fields[dst][a].slice(), m.fields[src][b].slice(),
+                                 m.hat[b].slice(), m.tilde[b].slice(), m.fields[dst][b].slice()},
+                                &pc, sizeof(pc), m.fieldCount[a]);
                 !st.ok()) {
                 return st;
             }

@@ -3,6 +3,8 @@
 
 #include "cynfs/core/grid.hpp"
 
+#include "trilinear.hpp"
+
 #include "cynnl/core/thread_pool.hpp"
 
 #include <algorithm>
@@ -18,28 +20,6 @@ void forSlices(uint32_t nz, Fn&& fn) {
     cynnl::parallelFor(nz, [&](uint32_t b, uint32_t e, uint32_t) {
         for (uint32_t z = b; z < e; ++z) fn(z);
     }, 1u);
-}
-
-inline float lerpf(float a, float b, float t) noexcept { return a + (b - a) * t; }
-
-// Trilinear interpolation of an array of dims (sx, sy, sz) at grid coordinates (gx, gy, gz)
-// (sample i sits at coordinate i), clamped to the array. Mirrors cynfsTrilinear in cynfs.slang.
-float trilinear(std::span<const float> a, uint32_t sx, uint32_t sy, uint32_t sz, float gx, float gy,
-                float gz) noexcept {
-    gx = clampGridCoord(gx, sx);
-    gy = clampGridCoord(gy, sy);
-    gz = clampGridCoord(gz, sz);
-    const uint32_t x0 = uint32_t(gx), y0 = uint32_t(gy), z0 = uint32_t(gz);
-    const uint32_t x1 = std::min(x0 + 1u, sx - 1u), y1 = std::min(y0 + 1u, sy - 1u), z1 = std::min(z0 + 1u, sz - 1u);
-    const float tx = gx - float(x0);
-    const float ty = gy - float(y0);
-    const float tz = gz - float(z0);
-    auto at = [&](uint32_t x, uint32_t y, uint32_t z) { return a[size_t(x) + size_t(sx) * (size_t(y) + size_t(sy) * size_t(z))]; };
-    const float c00 = lerpf(at(x0, y0, z0), at(x1, y0, z0), tx);
-    const float c10 = lerpf(at(x0, y1, z0), at(x1, y1, z0), tx);
-    const float c01 = lerpf(at(x0, y0, z1), at(x1, y0, z1), tx);
-    const float c11 = lerpf(at(x0, y1, z1), at(x1, y1, z1), tx);
-    return lerpf(lerpf(c00, c10, ty), lerpf(c01, c11, ty), tz);
 }
 
 } // namespace

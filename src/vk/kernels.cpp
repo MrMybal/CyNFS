@@ -101,7 +101,7 @@ Result<NfsKernels> NfsKernels::create(const cynnl::vk::VkContext& ctx, const ISh
         {"nfs_vorticity", 5, 0, &k.vorticity},
         {"nfs_inject", 5, 0, &k.inject},
         {"nfs_forces", 7, 16, &k.forces},
-        {"nfs_advect", 8, 16, &k.advect},
+        {"nfs_advect", 12, 20, &k.advect},
         {"nfs_boundary", 8, 16, &k.boundary},
         {"nfs_divergence", 7, 16, &k.divergence},
         {"nfs_jacobi", 5, 16, &k.jacobi},

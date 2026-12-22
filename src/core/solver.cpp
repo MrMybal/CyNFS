@@ -6,9 +6,12 @@
 
 #include "cynfs/core/cpu_session.hpp"
 
+#include "trilinear.hpp"
+
 #include "cynnl/core/thread_pool.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace cynfs {
@@ -36,22 +39,14 @@ inline Float3 backtrace(const FluidState& vel, float px, float py, float pz, flo
     return {px - dt * v2.x, py - dt * v2.y, pz - dt * v2.z};
 }
 
-// Min / max of the 8 samples trilinear interpolation reads at grid coordinates g (clamped).
-inline void cornerMinMax(std::span<const float> a, const FieldDesc& f, float gx, float gy, float gz, float& mn,
-                         float& mx) noexcept {
-    gx = clampGridCoord(gx, f.sx);
-    gy = clampGridCoord(gy, f.sy);
-    gz = clampGridCoord(gz, f.sz);
-    const uint32_t x0 = uint32_t(gx), y0 = uint32_t(gy), z0 = uint32_t(gz);
-    const uint32_t x1 = std::min(x0 + 1u, f.sx - 1u), y1 = std::min(y0 + 1u, f.sy - 1u), z1 = std::min(z0 + 1u, f.sz - 1u);
-    const uint32_t xs[2] = {x0, x1}, ys[2] = {y0, y1}, zs[2] = {z0, z1};
-    mn = 3.0e38f;
-    mx = -3.0e38f;
-    for (uint32_t k = 0; k < 8u; ++k) {
-        const float v = a[size_t(xs[k & 1u]) + size_t(f.sx) * (size_t(ys[(k >> 1) & 1u]) + size_t(f.sy) * size_t(zs[k >> 2]))];
-        mn = std::min(mn, v);
-        mx = std::max(mx, v);
-    }
+// trilinearSample, plus the min / max of the 8 samples it reads (MacCormack limiter).
+inline float trilinearRange(std::span<const float> a, const FieldDesc& f, float gx, float gy, float gz, float& mn,
+                            float& mx) noexcept {
+    const TrilinearCell c(f.sx, f.sy, f.sz, gx, gy, gz);
+    const TrilinearCorners v(a, c);
+    mn = v.min();
+    mx = v.max();
+    return v.mix(c);
 }
 
 template <typename Fn>
@@ -67,30 +62,41 @@ void forElements(const FieldDesc& f, Fn&& fn) {
     }, 1u);
 }
 
-void advectField(const FluidState& vel, const FieldDesc& f, std::span<const float> src, std::span<float> hat,
-                 std::span<float> tilde, std::span<float> dst, const SimParams& prm, float decay) {
+// One quantity to advect: its source, the scratch arrays of the two passes, its result.
+struct AdvectedField {
+    std::span<const float> src;
+    std::span<float> hat, tilde, dst;
+    float decay;
+};
+
+// Quantities stored at the same positions `f` share the backtraces, most of the cost.
+template <size_t N>
+void advectFields(const FluidState& vel, const FieldDesc& f, const std::array<AdvectedField, N>& fields,
+                  const SimParams& prm) {
     const float dt = prm.dt;
-    // Pass 1: semi-Lagrangian forward step.
+    const bool semiLagrangian = prm.advection == AdvectionScheme::SemiLagrangian;
+    // Pass 1: semi-Lagrangian forward step. For MacCormack, also the range of the samples read,
+    // which limits pass 2: min in tilde, max in dst.
     forElements(f, [&](uint32_t x, uint32_t y, uint32_t z, size_t i) {
         const Float3 b = backtrace(vel, float(x) + f.ox, float(y) + f.oy, float(z) + f.oz, dt);
-        hat[i] = trilinearSample(src, f.sx, f.sy, f.sz, b.x - f.ox, b.y - f.oy, b.z - f.oz);
+        for (const AdvectedField& a : fields) {
+            if (semiLagrangian) {
+                a.dst[i] = trilinearSample(a.src, f.sx, f.sy, f.sz, b.x - f.ox, b.y - f.oy, b.z - f.oz) * a.decay;
+            } else {
+                a.hat[i] = trilinearRange(a.src, f, b.x - f.ox, b.y - f.oy, b.z - f.oz, a.tilde[i], a.dst[i]);
+            }
+        }
     });
-    if (prm.advection == AdvectionScheme::SemiLagrangian) {
-        forElements(f, [&](uint32_t, uint32_t, uint32_t, size_t i) { dst[i] = hat[i] * decay; });
-        return;
-    }
-    // Pass 2: backward step of the forward result.
+    if (semiLagrangian) return;
+    // Pass 2: backward step of the forward result, then the MacCormack correction clamped to the
+    // forward stencil (Selle et al. 2008).
     forElements(f, [&](uint32_t x, uint32_t y, uint32_t z, size_t i) {
         const Float3 b = backtrace(vel, float(x) + f.ox, float(y) + f.oy, float(z) + f.oz, -dt);
-        tilde[i] = trilinearSample(hat, f.sx, f.sy, f.sz, b.x - f.ox, b.y - f.oy, b.z - f.oz);
-    });
-    // Pass 3: MacCormack correction, clamped to the forward stencil (Selle et al. 2008).
-    forElements(f, [&](uint32_t x, uint32_t y, uint32_t z, size_t i) {
-        const Float3 b = backtrace(vel, float(x) + f.ox, float(y) + f.oy, float(z) + f.oz, dt);
-        float mn, mx;
-        cornerMinMax(src, f, b.x - f.ox, b.y - f.oy, b.z - f.oz, mn, mx);
-        const float corrected = hat[i] + 0.5f * (src[i] - tilde[i]);
-        dst[i] = std::clamp(corrected, mn, mx) * decay;
+        for (const AdvectedField& a : fields) {
+            const float back = trilinearSample(a.hat, f.sx, f.sy, f.sz, b.x - f.ox, b.y - f.oy, b.z - f.oz);
+            const float corrected = a.hat[i] + 0.5f * (a.src[i] - back);
+            a.dst[i] = std::min(std::max(corrected, a.tilde[i]), a.dst[i]) * a.decay;
+        }
     });
 }
 
@@ -109,11 +115,14 @@ void advectState(const FluidState& src, FluidState& dst, const SimParams& prm, F
     const float dv = 1.0f / (1.0f + prm.dt * prm.velocityDissipation);
     const float dd = 1.0f / (1.0f + prm.dt * prm.densityDissipation);
     const float dT = 1.0f / (1.0f + prm.dt * prm.temperatureDissipation);
-    advectField(src, fieldDesc(d, 0), src.u, hat.u, tilde.u, dst.u, prm, dv);
-    advectField(src, fieldDesc(d, 1), src.v, hat.v, tilde.v, dst.v, prm, dv);
-    advectField(src, fieldDesc(d, 2), src.w, hat.w, tilde.w, dst.w, prm, dv);
-    advectField(src, fieldDesc(d, 3), src.density, hat.density, tilde.density, dst.density, prm, dd);
-    advectField(src, fieldDesc(d, 3), src.temperature, hat.temperature, tilde.temperature, dst.temperature, prm, dT);
+    using One = std::array<AdvectedField, 1>;
+    advectFields(src, fieldDesc(d, 0), One{{{src.u, hat.u, tilde.u, dst.u, dv}}}, prm);
+    advectFields(src, fieldDesc(d, 1), One{{{src.v, hat.v, tilde.v, dst.v, dv}}}, prm);
+    advectFields(src, fieldDesc(d, 2), One{{{src.w, hat.w, tilde.w, dst.w, dv}}}, prm);
+    advectFields(src, fieldDesc(d, 3),
+                 std::array<AdvectedField, 2>{{{src.density, hat.density, tilde.density, dst.density, dd},
+                                               {src.temperature, hat.temperature, tilde.temperature, dst.temperature, dT}}},
+                 prm);
 }
 
 void applySourcesAndForces(FluidState& s, const ObstacleField& obs, std::span<const SourceDesc> sources,

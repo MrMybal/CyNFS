@@ -339,6 +339,87 @@ TEST_CASE("solver: mass of a closed box is conserved by MacCormack advection + p
     CHECK(std::fabs(m1 - m0) / m0 < 0.01);
 }
 
+TEST_CASE("solver: O1: the advection gives the bits of the textbook MacCormack scheme") {
+    // The library shares the backtraces between passes and quantities; this reference computes them
+    // again for each one, quantity after quantity.
+    SceneParams sc{};
+    sc.preset = ScenePreset::PlumeAroundObstacle;
+    auto sr = makeSceneSession(sc, {14, 18, 11}, PressureSolver::Jacobi, 20);
+    REQUIRE(sr.ok());
+    REQUIRE(runScene(sr.value(), sc, 12).ok());
+    const FluidState src = sr.value().state();
+    const GridDims d = src.dims;
+    SimParams prm{};
+    prm.velocityDissipation = 0.1f;
+    prm.densityDissipation = 0.2f;
+    using Field = std::vector<float> FluidState::*;
+    struct Item {
+        Field field;
+        uint32_t sx, sy, sz;
+        float ox, oy, oz;
+        float dissipation;
+    };
+    const Item items[] = {
+        {&FluidState::u, d.nx + 1, d.ny, d.nz, 0.0f, 0.5f, 0.5f, prm.velocityDissipation},
+        {&FluidState::v, d.nx, d.ny + 1, d.nz, 0.5f, 0.0f, 0.5f, prm.velocityDissipation},
+        {&FluidState::w, d.nx, d.ny, d.nz + 1, 0.5f, 0.5f, 0.0f, prm.velocityDissipation},
+        {&FluidState::density, d.nx, d.ny, d.nz, 0.5f, 0.5f, 0.5f, prm.densityDissipation},
+        {&FluidState::temperature, d.nx, d.ny, d.nz, 0.5f, 0.5f, 0.5f, prm.temperatureDissipation},
+    };
+    for (float dt : {0.5f, 7.0f}) { // 7: backtraces leave the grid
+        prm.dt = dt;
+        FluidState mac, sl, hat, tilde;
+        prm.advection = AdvectionScheme::MacCormack;
+        advectState(src, mac, prm, hat, tilde);
+        prm.advection = AdvectionScheme::SemiLagrangian;
+        advectState(src, sl, prm, hat, tilde);
+        for (const Item& it : items) {
+            const std::vector<float>& a = src.*(it.field);
+            const float decay = 1.0f / (1.0f + dt * it.dissipation);
+            const auto origin = [&](uint32_t x, uint32_t y, uint32_t z, float step) { // grid coordinates
+                const float px = float(x) + it.ox, py = float(y) + it.oy, pz = float(z) + it.oz;
+                const Float3 v1 = sampleVelocity(src, px, py, pz);
+                const Float3 v2 = sampleVelocity(src, px - 0.5f * step * v1.x, py - 0.5f * step * v1.y,
+                                                 pz - 0.5f * step * v1.z);
+                return Float3{px - step * v2.x - it.ox, py - step * v2.y - it.oy, pz - step * v2.z - it.oz};
+            };
+            const auto forAll = [&](auto&& fn) {
+                size_t i = 0;
+                for (uint32_t z = 0; z < it.sz; ++z) {
+                    for (uint32_t y = 0; y < it.sy; ++y) {
+                        for (uint32_t x = 0; x < it.sx; ++x) fn(x, y, z, i++);
+                    }
+                }
+            };
+            std::vector<float> fwd(a.size()), wantMac(a.size()), wantSl(a.size());
+            forAll([&](uint32_t x, uint32_t y, uint32_t z, size_t i) {
+                const Float3 g = origin(x, y, z, dt);
+                fwd[i] = trilinearSample(a, it.sx, it.sy, it.sz, g.x, g.y, g.z);
+                wantSl[i] = fwd[i] * decay;
+            });
+            forAll([&](uint32_t x, uint32_t y, uint32_t z, size_t i) {
+                const Float3 b = origin(x, y, z, -dt);
+                const float back = trilinearSample(fwd, it.sx, it.sy, it.sz, b.x, b.y, b.z);
+                const Float3 g = origin(x, y, z, dt);
+                const uint32_t lo[3] = {uint32_t(clampGridCoord(g.x, it.sx)), uint32_t(clampGridCoord(g.y, it.sy)),
+                                        uint32_t(clampGridCoord(g.z, it.sz))};
+                float mn = 1e30f, mx = -1e30f;
+                for (uint32_t k = 0; k < 8; ++k) {
+                    const uint32_t cx = std::min(lo[0] + (k & 1u), it.sx - 1u);
+                    const uint32_t cy = std::min(lo[1] + ((k >> 1) & 1u), it.sy - 1u);
+                    const uint32_t cz = std::min(lo[2] + (k >> 2), it.sz - 1u);
+                    const float v = a[cx + it.sx * (cy + it.sy * size_t(cz))];
+                    mn = std::min(mn, v);
+                    mx = std::max(mx, v);
+                }
+                wantMac[i] = std::clamp(fwd[i] + 0.5f * (a[i] - back), mn, mx) * decay;
+            });
+            CHECK(mac.*(it.field) == wantMac);
+            CHECK(sl.*(it.field) == wantSl);
+        }
+    }
+}
+
 TEST_CASE("grid: a default-constructed FluidState does not match the default dims (empty arrays)") {
     // Regression: buffers were only resized when dims differed, and GridDims defaults to 32^3.
     const GridDims d{};

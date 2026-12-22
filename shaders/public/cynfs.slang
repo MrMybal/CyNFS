@@ -122,24 +122,35 @@ public float cynfsTrilinear(RWStructuredBuffer<float> a, uint base, uint3 size, 
     return cynfsLerp(cynfsLerp(c00, c10, ty), cynfsLerp(c01, c11, ty), tz);
 }
 
-// Min / max of the 8 samples cynfsTrilinear reads (MacCormack limiter).
-public float2 cynfsCornerMinMax(RWStructuredBuffer<float> a, uint3 size, float3 g) {
+// x: cynfsTrilinear of an array of `size`; y, z: min / max of the 8 samples it reads (MacCormack limiter).
+public float3 cynfsTrilinearRange(RWStructuredBuffer<float> a, uint3 size, float3 g) {
     float gx = cynfsClampGridCoord(g.x, size.x);
     float gy = cynfsClampGridCoord(g.y, size.y);
     float gz = cynfsClampGridCoord(g.z, size.z);
     uint x0 = min(uint(gx), size.x - 1u), y0 = min(uint(gy), size.y - 1u), z0 = min(uint(gz), size.z - 1u);
     uint x1 = min(x0 + 1u, size.x - 1u), y1 = min(y0 + 1u, size.y - 1u), z1 = min(z0 + 1u, size.z - 1u);
+    float tx = gx - float(x0), ty = gy - float(y0), tz = gz - float(z0);
+    float v[8];
     float mn = 3.0e38, mx = -3.0e38;
     [ForceUnroll]
     for (uint k = 0u; k < 8u; ++k) {
         uint xx = (k & 1u) != 0u ? x1 : x0;
         uint yy = ((k >> 1u) & 1u) != 0u ? y1 : y0;
         uint zz = (k >> 2u) != 0u ? z1 : z0;
-        float v = a[xx + size.x * (yy + size.y * zz)];
-        mn = min(mn, v);
-        mx = max(mx, v);
+        v[k] = a[xx + size.x * (yy + size.y * zz)];
+        mn = min(mn, v[k]);
+        mx = max(mx, v[k]);
     }
-    return float2(mn, mx);
+    float c00 = cynfsLerp(v[0], v[1], tx);
+    float c10 = cynfsLerp(v[2], v[3], tx);
+    float c01 = cynfsLerp(v[4], v[5], tx);
+    float c11 = cynfsLerp(v[6], v[7], tx);
+    return float3(cynfsLerp(cynfsLerp(c00, c10, ty), cynfsLerp(c01, c11, ty), tz), mn, mx);
+}
+
+// Min / max of the 8 samples cynfsTrilinear reads.
+public float2 cynfsCornerMinMax(RWStructuredBuffer<float> a, uint3 size, float3 g) {
+    return cynfsTrilinearRange(a, size, g).yz;
 }
 
 public float3 cynfsSampleVelocity(CynfsGrid g, RWStructuredBuffer<float> u, RWStructuredBuffer<float> v,

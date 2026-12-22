@@ -13,7 +13,7 @@
 // Mode 1 (NeuralPressureProjection), recordStep =
 //   recordBeginStep         scene block (vkCmdUpdateBuffer), obstacle mask, Poisson stencil,
 //                           vorticity, sources, buoyancy + confinement
-//   recordAdvect            MacCormack (3 passes) / semi-Lagrangian of U, V, W, density, temperature,
+//   recordAdvect            MacCormack (2 passes) / semi-Lagrangian of U, V, W, density, temperature,
 //                           boundary conditions -> u*
 //   recordPrepareProjection d = div u*, s = max |d| (atomic)
 //   recordSolvePressure     Jacobi / Red-Black GS, or Neural = pyramid + nfs_pressure_nn
