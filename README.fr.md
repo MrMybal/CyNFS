@@ -11,7 +11,7 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Licence de la bibliothèque</sub><br><a href="LICENSE"><strong>MIT</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.1.0</strong></a><br><strong>Distribution des sources</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.2.0</strong></a><br><strong>Distribution des sources</strong></p>
       <sub>C++20 · CPU · Vulkan optionnel</sub>
     </td>
   </tr>
@@ -19,9 +19,9 @@
 
 <h1 align="center">CyNFS — Cy Neural Fluid Simulation</h1>
 
-Bibliothèque C++20 autonome pour les développeurs de moteurs qui souhaitent simuler de la fumée et des gaz en 3D sur une grille eulérienne. CyNFS associe une référence CPU complète à un moteur optionnel Slang / Vulkan 1.3/1.4, avec CyNNL ≥ 0.4.0 pour l’inférence et l’entraînement neuronal. Python, PyTorch et CUDA ne sont pas nécessaires.
+Bibliothèque C++20 autonome pour les développeurs de moteurs qui souhaitent simuler de la fumée et des gaz en 3D sur une grille eulérienne. CyNFS associe une référence CPU complète à un moteur optionnel Slang / Vulkan 1.3/1.4, avec CyNNL ≥ 0.4.2 pour l’inférence et l’entraînement neuronal. Python, PyTorch et CUDA ne sont pas nécessaires.
 
-> **0.1.0 · Distribution des sources**
+> **0.2.0 · Distribution des sources**
 >
 > Compiler les sources avec les commandes ci-dessous. Consulter les [notes de version et limites connues](VERSION.fr.md) et le [suivi des problèmes](https://github.com/MrMybal/CyNFS/issues) avant de choisir un mode de simulation.
 
@@ -48,7 +48,7 @@ Ce dépôt fournit le code source. La configuration CPU ne demande pas Vulkan. L
 
 ## Sources, compilation et bibliothèques nécessaires
 
-Prérequis : CMake ≥ 3.23, Ninja, un compilateur C++20 (MSVC 2022, GCC ≥ 12 ou Clang ≥ 16) et CyNNL ≥ 0.4.0. Sous Windows, utiliser une console développeur Visual Studio x64 et définir `VSLANG=1033` pour le suivi des en-têtes avec Ninja. La compilation Vulkan résout également ses en-têtes, son chargeur et `slangc` via CyNNL ; la première configuration peut demander un accès réseau.
+Prérequis : CMake ≥ 3.23, Ninja, un compilateur C++20 (MSVC 2022, GCC ≥ 12 ou Clang ≥ 16) et CyNNL ≥ 0.4.2. Sous Windows, utiliser une console développeur Visual Studio x64 et définir `VSLANG=1033` pour le suivi des en-têtes avec Ninja. La compilation Vulkan résout également ses en-têtes, son chargeur et `slangc` via CyNNL ; la première configuration peut demander un accès réseau.
 
 ```sh
 git clone https://github.com/MrMybal/CyNNL.git
@@ -88,7 +88,7 @@ CyNFS est sous [licence MIT](LICENSE). Conserver les notices complètes des dép
 
 | Bibliothèque · source | Licence · conditions | Utilisation / périmètre |
 | --- | --- | --- |
-| [CyNNL ≥ 0.4.0](https://github.com/MrMybal/CyNNL) | [MIT](https://github.com/MrMybal/CyNNL/blob/main/LICENSE) | Exécution C++ et entraînement neuronal. |
+| [CyNNL ≥ 0.4.2](https://github.com/MrMybal/CyNNL) | [MIT](https://github.com/MrMybal/CyNNL/blob/main/LICENSE) | Exécution C++ et entraînement neuronal. |
 | [Vulkan-Headers 1.4.309](https://github.com/KhronosGroup/Vulkan-Headers/tree/v1.4.309) | [MIT / Apache-2.0 notices](https://github.com/KhronosGroup/Vulkan-Headers/tree/v1.4.309/LICENSES) | En-têtes de compilation Vulkan optionnelle via CyNNL. |
 | [volk](https://github.com/zeux/volk/tree/vulkan-sdk-1.4.309.0) | [MIT](https://github.com/zeux/volk/blob/vulkan-sdk-1.4.309.0/LICENSE.md) | Chargeur Vulkan optionnel via CyNNL. |
 | [Slang 2026.23](https://github.com/shader-slang/slang/releases/tag/v2026.23) | [MIT and component notices](https://github.com/shader-slang/slang/blob/v2026.23/LICENSE) | Compilation des shaders ; absent des configurations CPU seules. |

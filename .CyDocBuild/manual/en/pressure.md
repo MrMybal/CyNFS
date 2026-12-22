@@ -4,7 +4,7 @@ title: Neural pressure projection
 description: Follow the Eulerian pipeline and choose an inference path.
 section: User guide
 order: 2
-revision: 1
+revision: 2
 parent: overview
 ---
 
@@ -33,6 +33,10 @@ One step (`recordStep` = the five stages, each also recordable on its own):
 
 The reference solvers are a Jacobi-preconditioned **PCG** (CPU, the training ground truth), damped
 **Jacobi** and **Red-Black Gauss-Seidel** (CPU and GPU).
+
+An air pocket without any open face (a closed room) has a solution only if the mean of its divergence is
+zero. PCG removes that mean pocket by pocket, so the cells of a pocket whose volume changes keep a small
+uniform divergence. If PCG still diverges, `solvePressure()` and `step()` return `OutOfRange`.
 
 ## GPU inference paths {#inference}
 

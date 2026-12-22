@@ -4,7 +4,7 @@ title: Projection de pression neuronale
 description: Comprendre le pipeline eulérien et choisir un chemin d’inférence.
 section: Guide utilisateur
 order: 2
-sourceRevision: 1
+sourceRevision: 2
 parent: overview
 ---
 
@@ -26,6 +26,8 @@ La prédiction de pression utilise :
 - Un **affinage** de deux à quatre passes de Jacobi amorti, initialisées avec la prédiction.
 
 Les solveurs de comparaison sont PCG préconditionné par Jacobi sur CPU (référence d’entraînement), Jacobi amorti et Gauss-Seidel rouge-noir sur CPU et GPU.
+
+Une poche d’air sans face ouverte (une pièce fermée) n’a de solution que si la moyenne de sa divergence est nulle. PCG retire cette moyenne poche par poche : les cellules d’une poche dont le volume change gardent donc une petite divergence uniforme. Si PCG diverge malgré tout, `solvePressure()` et `step()` renvoient `OutOfRange`.
 
 ## Chemins d’inférence GPU {#inference}
 

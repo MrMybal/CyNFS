@@ -4,7 +4,7 @@ title: The .cynfs model format
 description: Save, load and validate versioned model files.
 section: User guide
 order: 5
-revision: 1
+revision: 2
 parent: training
 ---
 
@@ -28,9 +28,10 @@ Section table (sectionCount × 32 bytes)
 Sections
   PINF  pressure model info (64 bytes: levels, preset, output scale K, polish, λ, trained dims)
   PNET  CyNNL .cynnl network bytes (EMA weights included)
-  LINF  latent model info (64 bytes)
+  LINF  latent model info (64 bytes; f32 at offset 28: simulated time of one transition, 0 = unknown,
+        in files saved before 0.2.0)
   LMEA  float[S] mean      LBAS float[K·S] basis      LSTA float[5·K] eigenvalues, zMin, zMax, zStd, dStd
   LNET  CyNNL .cynnl bytes of the latent stepper
 ```
 
-API: `serializeModel`, `deserializeModel`, `saveModel`, `loadModel` (`cynfs/core/format.hpp`).
+API: `serializeModel`, `deserializeModel`, `saveModel`, `loadModel` (`cynfs/core/format.hpp`). Saving and loading both refuse a model with unusable statistics. `saveModel` writes another file, then renames it: a failed save keeps the previous file.

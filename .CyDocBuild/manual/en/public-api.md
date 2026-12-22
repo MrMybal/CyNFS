@@ -4,7 +4,7 @@ title: Public API and error handling
 description: Find the public headers, object lifetimes and status conventions.
 section: User guide
 order: 8
-revision: 1
+revision: 2
 parent: integration
 ---
 
@@ -21,7 +21,7 @@ parent: integration
 | `cynfs/vk/shader_source.hpp` | `IShaderBinarySource`, `SpirvLibrary`. |
 | `shaders/public/cynfs.slang` | Public Slang module `cynfs`. |
 
-`CpuNfsSession::create` returns `Result<CpuNfsSession>`; `step()` and `setSolver(...)` return `Status`. `VkNfsSession::create` returns `Result<VkNfsSession>`. Check the result before accessing `.value()`. Sessions are movable and noncopyable. A model passed by pointer must outlive the session; source and obstacle setters accept spans. Use the public headers for exact overloads and types.
+`CpuNfsSession::create` returns `Result<CpuNfsSession>`; `step()` and `setSolver(...)` return `Status`. `VkNfsSession::create` returns `Result<VkNfsSession>`. Check the result before accessing `.value()`. Sessions are movable and noncopyable. A model passed by pointer must outlive the session; source and obstacle setters accept spans, return a `Status` and keep the previous value when they refuse one: a NaN or infinite number, more than 8 sources or 8 obstacles, a mask smaller than the grid. Use the public headers for exact overloads and types.
 
 ## Handle errors and start a CPU session {#errors}
 
@@ -45,6 +45,10 @@ int main() {
 ```
 
 For neural pressure, load a model with a pressure network, set `solver = PressureSolver::Neural` and pass its address to `create`. For latent mode, set `mode = SimMode::NeuralLatentFluid` and use a model with latent data. A failed operation must be handled before continuing. CRC errors indicate an invalid model file; do not bypass the checks.
+
+## Detect and recover a lost state {#recovery}
+
+A simulation can still overflow with finite inputs. `step()` then returns `OutOfRange` on both sessions. Hosts that call the stages use `checkState()`. On Vulkan, to avoid waiting for the GPU, copy `statsBuffer()` with the frame and give the `GpuStepStats` to `cynfs::vk::checkStepStats`. Call `reset()` to restart from the initial state: the scene, the parameters, the solver and the model are kept.
 
 ## Record separate stages {#stages}
 

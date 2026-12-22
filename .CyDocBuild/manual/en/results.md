@@ -4,13 +4,13 @@ title: Performance and visual results
 description: Compare solve time, residuals and smoke slices.
 section: User guide
 order: 7
-revision: 1
+revision: 2
 parent: overview
 ---
 
 ## Reference measurements {#measurements}
 
-The following measurements accompany the original CyNFS 0.1.0 implementation. They describe the stated machine and scene; reproduce the benchmark on your target before choosing a solver.
+The following measurements accompany the original CyNFS 0.1.0 implementation. They describe the stated machine and scene; reproduce the benchmark on your target before choosing a solver. Since then, version 0.2.0 made MacCormack advection about 38% shorter on this GPU (0.183 → 0.115 ms at 64³, 1.43 → 0.89 ms at 128³); the table was not measured again.
 
 RTX 3090, Windows, release build, scene `plume-obstacle` (moving cylinder in a rising plume, wind
 0.1), 20 warm-up + 100 timed steps, GPU timestamps. The pressure models were trained by the bench at

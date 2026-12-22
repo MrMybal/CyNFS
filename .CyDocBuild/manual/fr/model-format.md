@@ -4,7 +4,7 @@ title: Le format de modèle .cynfs
 description: Enregistrer, charger et valider les fichiers de modèle versionnés.
 section: Guide utilisateur
 order: 5
-sourceRevision: 1
+sourceRevision: 2
 parent: training
 ---
 
@@ -31,11 +31,12 @@ Table des sections : sectionCount × 32 octets
 PINF  Paramètres de pression, 64 octets : niveaux, preset, échelle K,
       affinage, λ et dimensions d’entraînement
 PNET  Réseau CyNNL au format .cynnl, poids EMA inclus
-LINF  Paramètres latents, 64 octets
+LINF  Paramètres latents, 64 octets ; f32 à l’octet 28 : temps simulé d’une transition
+      (0 = inconnu, fichiers enregistrés avant la 0.2.0)
 LMEA  float[S] : moyenne
 LBAS  float[K·S] : base
 LSTA  float[5·K] : valeurs propres, zMin, zMax, zStd, dStd
 LNET  Réseau d’évolution latent au format .cynnl
 ```
 
-API publique dans `cynfs/core/format.hpp` : `serializeModel`, `deserializeModel`, `saveModel`, `loadModel`. Vérifier le `Result` ou le `Status` avant d’utiliser un modèle ; [exemple de gestion des erreurs](doc:public-api#errors).
+API publique dans `cynfs/core/format.hpp` : `serializeModel`, `deserializeModel`, `saveModel`, `loadModel`. L’enregistrement et le chargement refusent un modèle dont les statistiques sont inutilisables. `saveModel` écrit un autre fichier puis le renomme : une sauvegarde qui échoue garde le fichier précédent. Vérifier le `Result` ou le `Status` avant d’utiliser un modèle ; [exemple de gestion des erreurs](doc:public-api#errors).

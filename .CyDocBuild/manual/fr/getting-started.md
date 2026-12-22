@@ -4,13 +4,13 @@ title: Compiler et démarrer
 description: Compiler la bibliothèque, entraîner un modèle et créer une session.
 section: Guide utilisateur
 order: 1
-sourceRevision: 1
+sourceRevision: 2
 parent: overview
 ---
 
 ## Compiler {#build}
 
-Prérequis : CMake ≥ 3.23, Ninja, un compilateur C++20 (MSVC 2022, GCC ≥ 12 ou Clang ≥ 16) et les sources de CyNNL 0.4.0 à côté du dépôt, dans `../CyNNL`. Un autre emplacement se configure avec `-DCYNNL_DIR=...`. Pour un paquet installé, utiliser `-DCYNFS_USE_INSTALLED_CYNNL=ON`.
+Prérequis : CMake ≥ 3.23, Ninja, un compilateur C++20 (MSVC 2022, GCC ≥ 12 ou Clang ≥ 16) et les sources de CyNNL 0.4.2 (ou plus récent) à côté du dépôt, dans `../CyNNL`. Un autre emplacement se configure avec `-DCYNNL_DIR=...`. Pour un paquet installé, utiliser `-DCYNFS_USE_INSTALLED_CYNNL=ON`.
 
 La compilation Vulkan demande aussi les en-têtes et le chargeur Vulkan. CyNNL résout `slangc` via `cynnl_resolve_slangc()` : `CYNNL_SLANGC_PATH`, outils Cyngine, `VULKAN_SDK`, `SLANG_ROOT` ou téléchargement.
 

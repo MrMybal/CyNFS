@@ -4,12 +4,12 @@ title: Overview
 description: Choose a simulation mode and understand its limits.
 section: User guide
 order: 0
-revision: 1
+revision: 2
 ---
 
 ## Choose a simulation mode {#modes}
 
-CyNFS 0.1.0 is a standalone C++20 library for 3D Eulerian smoke and gas simulation, built on [CyNNL 0.4.0](https://github.com/MrMybal/CyNNL). It offers a CPU reference and an optional Slang / Vulkan 1.3/1.4 runtime. It does not require Python, PyTorch or CUDA.
+CyNFS 0.2.0 is a standalone C++20 library for 3D Eulerian smoke and gas simulation, built on [CyNNL 0.4.2](https://github.com/MrMybal/CyNNL). It offers a CPU reference and an optional Slang / Vulkan 1.3/1.4 runtime. It does not require Python, PyTorch or CUDA.
 
 | Mode | What it does | Cost (RTX 3090, 128³) |
 |---|---|---|

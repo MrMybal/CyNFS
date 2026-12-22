@@ -27,7 +27,7 @@ namespace {
 
 void usage() {
     std::printf(
-        "cynfs-train %s - CyNFS model trainer (CyNNL 0.4.0)\n"
+        "cynfs-train %s - CyNFS model trainer (CyNNL 0.4)\n"
         "  --backend auto|gpu|cpu        training backend of the pressure predictor (default auto)\n"
         "  --mode pressure|latent|both   models to train (default pressure)\n"
         "  --preset tiny|balanced        pressure MLP: 2x16 or 2x32 (default balanced)\n"

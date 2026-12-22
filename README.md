@@ -11,7 +11,7 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Library license</sub><br><a href="LICENSE"><strong>MIT</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.1.0</strong></a><br><strong>Source distribution</strong></p>
+      <p><sub>Version</sub><br><a href="VERSION.md"><strong>0.2.0</strong></a><br><strong>Source distribution</strong></p>
       <sub>C++20 · CPU · Vulkan optional</sub>
     </td>
   </tr>
@@ -19,9 +19,9 @@
 
 <h1 align="center">CyNFS — Cy Neural Fluid Simulation</h1>
 
-A standalone C++20 library for engine developers who need 3D Eulerian smoke and gas simulation. CyNFS combines a complete CPU reference with an optional Slang / Vulkan 1.3/1.4 runtime, using CyNNL ≥ 0.4.0 for neural inference and training. Python, PyTorch and CUDA are not required.
+A standalone C++20 library for engine developers who need 3D Eulerian smoke and gas simulation. CyNFS combines a complete CPU reference with an optional Slang / Vulkan 1.3/1.4 runtime, using CyNNL ≥ 0.4.2 for neural inference and training. Python, PyTorch and CUDA are not required.
 
-> **0.1.0 · Source distribution**
+> **0.2.0 · Source distribution**
 >
 > Build from source using the commands below. Read the [version notes and known limitations](VERSION.md) and [issue tracker](https://github.com/MrMybal/CyNFS/issues) before choosing a simulation mode.
 
@@ -48,7 +48,7 @@ This repository provides source code. The CPU configuration requires no Vulkan i
 
 ## Source, build and required libraries
 
-Requirements: CMake ≥ 3.23, Ninja, a C++20 compiler (MSVC 2022, GCC ≥ 12 or Clang ≥ 16) and CyNNL ≥ 0.4.0. On Windows, use an x64 Visual Studio developer shell and set `VSLANG=1033` for Ninja header tracking. The optional Vulkan build also resolves Vulkan headers/loader and `slangc` through CyNNL; the first configuration can require network access.
+Requirements: CMake ≥ 3.23, Ninja, a C++20 compiler (MSVC 2022, GCC ≥ 12 or Clang ≥ 16) and CyNNL ≥ 0.4.2. On Windows, use an x64 Visual Studio developer shell and set `VSLANG=1033` for Ninja header tracking. The optional Vulkan build also resolves Vulkan headers/loader and `slangc` through CyNNL; the first configuration can require network access.
 
 ```sh
 git clone https://github.com/MrMybal/CyNNL.git
@@ -88,7 +88,7 @@ CyNFS uses the [MIT license](LICENSE). Keep the complete dependency notices when
 
 | Library · source | License · terms | Use / scope |
 | --- | --- | --- |
-| [CyNNL ≥ 0.4.0](https://github.com/MrMybal/CyNNL) | [MIT](https://github.com/MrMybal/CyNNL/blob/main/LICENSE) | C++ runtime and neural training. |
+| [CyNNL ≥ 0.4.2](https://github.com/MrMybal/CyNNL) | [MIT](https://github.com/MrMybal/CyNNL/blob/main/LICENSE) | C++ runtime and neural training. |
 | [Vulkan-Headers 1.4.309](https://github.com/KhronosGroup/Vulkan-Headers/tree/v1.4.309) | [MIT / Apache-2.0 notices](https://github.com/KhronosGroup/Vulkan-Headers/tree/v1.4.309/LICENSES) | Optional Vulkan build headers through CyNNL. |
 | [volk](https://github.com/zeux/volk/tree/vulkan-sdk-1.4.309.0) | [MIT](https://github.com/zeux/volk/blob/vulkan-sdk-1.4.309.0/LICENSE.md) | Optional Vulkan loader through CyNNL. |
 | [Slang 2026.23](https://github.com/shader-slang/slang/releases/tag/v2026.23) | [MIT and component notices](https://github.com/shader-slang/slang/blob/v2026.23/LICENSE) | Shader compilation; unused in CPU-only builds. |

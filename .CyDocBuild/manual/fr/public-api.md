@@ -4,7 +4,7 @@ title: API publique et gestion des erreurs
 description: Retrouver les en-têtes publics, durées de vie et conventions de statut.
 section: Guide utilisateur
 order: 8
-sourceRevision: 1
+sourceRevision: 2
 parent: integration
 ---
 
@@ -21,7 +21,7 @@ parent: integration
 | `cynfs/vk/shader_source.hpp` | `IShaderBinarySource`, `SpirvLibrary`. |
 | `shaders/public/cynfs.slang` | Module public Slang `cynfs`. |
 
-`CpuNfsSession::create` renvoie `Result<CpuNfsSession>` ; `step()` et `setSolver(...)` renvoient `Status`. `VkNfsSession::create` renvoie `Result<VkNfsSession>`. Vérifier le résultat avant `.value()`. Les sessions sont déplaçables et non copiables. Un modèle transmis par pointeur doit vivre plus longtemps que la session. Les méthodes de sources et d’obstacles reçoivent des spans. Les en-têtes font référence pour les surcharges et les types exacts.
+`CpuNfsSession::create` renvoie `Result<CpuNfsSession>` ; `step()` et `setSolver(...)` renvoient `Status`. `VkNfsSession::create` renvoie `Result<VkNfsSession>`. Vérifier le résultat avant `.value()`. Les sessions sont déplaçables et non copiables. Un modèle transmis par pointeur doit vivre plus longtemps que la session. Les méthodes de sources et d’obstacles reçoivent des spans, renvoient un `Status` et gardent la valeur précédente quand elles en refusent une : nombre NaN ou infini, plus de 8 sources ou de 8 obstacles, masque plus petit que la grille. Les en-têtes font référence pour les surcharges et les types exacts.
 
 ## Gérer les erreurs et démarrer sur CPU {#errors}
 
@@ -45,6 +45,10 @@ int main() {
 ```
 
 Pour la pression neuronale, charger un modèle contenant un réseau de pression, choisir `solver = PressureSolver::Neural` et transmettre son adresse à `create`. Pour le mode latent, choisir `mode = SimMode::NeuralLatentFluid` avec un modèle contenant les données latentes. Traiter toute erreur avant de poursuivre. Une erreur CRC indique un modèle invalide ; ne pas désactiver les vérifications.
+
+## Détecter et récupérer un état perdu {#recovery}
+
+Une simulation peut encore déborder avec des entrées finies. `step()` renvoie alors `OutOfRange` dans les deux sessions. Les hôtes qui appellent les étapes utilisent `checkState()`. Avec Vulkan, pour ne pas attendre le GPU, copier `statsBuffer()` avec l’image et donner le `GpuStepStats` à `cynfs::vk::checkStepStats`. Appeler `reset()` pour repartir de l’état initial : la scène, les paramètres, le solveur et le modèle sont conservés.
 
 ## Séparer les étapes {#stages}
 

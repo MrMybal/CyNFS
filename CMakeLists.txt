@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.23)
 
 project(CyNFS
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "Cy Neural Fluid Simulation - real-time neural 3D Eulerian fluid simulation built on CyNNL 0.4 (C++20 + Slang + Vulkan 1.3/1.4)"
     LANGUAGES C CXX
 )

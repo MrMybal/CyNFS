@@ -4,14 +4,14 @@ title: Build and first simulation
 description: Build the library, train a model and create a session.
 section: User guide
 order: 1
-revision: 1
+revision: 2
 parent: overview
 ---
 
 ## Build {#build}
 
-Requirements: CMake ≥ 3.23, Ninja, a C++20 compiler (MSVC 2022, GCC ≥ 12, Clang ≥ 16), a CyNNL 0.4.0
-checkout next to this repository (`../CyNNL`, or `-DCYNNL_DIR=...`, or an installed package with
+Requirements: CMake ≥ 3.23, Ninja, a C++20 compiler (MSVC 2022, GCC ≥ 12, Clang ≥ 16), a CyNNL 0.4.2
+(or later) checkout next to this repository (`../CyNNL`, or `-DCYNNL_DIR=...`, or an installed package with
 `-DCYNFS_USE_INSTALLED_CYNNL=ON`). The Vulkan build also needs the Vulkan headers/loader; `slangc` is
 resolved by CyNNL's `cynnl_resolve_slangc()` (`CYNNL_SLANGC_PATH`, Cyngine toolchain, `VULKAN_SDK`,
 `SLANG_ROOT`, or download).

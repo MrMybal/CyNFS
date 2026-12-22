@@ -4,13 +4,13 @@ title: Performances et résultats visuels
 description: Comparer les temps de résolution, les résidus et les coupes de fumée.
 section: Guide utilisateur
 order: 7
-sourceRevision: 1
+sourceRevision: 2
 parent: overview
 ---
 
 ## Mesures de référence {#measurements}
 
-Ces mesures accompagnent l’implémentation initiale de CyNFS 0.1.0. Elles décrivent la machine et la scène indiquées ; reproduire le benchmark sur le matériel cible avant de choisir un solveur.
+Ces mesures accompagnent l’implémentation initiale de CyNFS 0.1.0. Elles décrivent la machine et la scène indiquées ; reproduire le benchmark sur le matériel cible avant de choisir un solveur. Depuis, la version 0.2.0 a raccourci l’advection MacCormack d’environ 38 % sur ce GPU (0,183 → 0,115 ms en 64³, 1,43 → 0,89 ms en 128³) ; le tableau n’a pas été mesuré à nouveau.
 
 RTX 3090, Windows, compilation Release, scène `plume-obstacle` (cylindre mobile dans une colonne ascendante, vent 0,1), 20 pas de chauffe puis 100 pas mesurés avec les horodatages GPU. Les modèles ont été entraînés à 32³ sur quatre scènes et 64 problèmes PCG, avec 1 500 étapes GPU chacun, environ 0,4 s. Les mêmes modèles sont utilisés à 64³ et 128³.
 

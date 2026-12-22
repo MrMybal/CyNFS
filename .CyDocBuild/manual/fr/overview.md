@@ -4,12 +4,12 @@ title: Vue d’ensemble
 description: Choisir un mode de simulation et comprendre ses limites.
 section: Guide utilisateur
 order: 0
-sourceRevision: 1
+sourceRevision: 2
 ---
 
 ## Choisir un mode de simulation {#modes}
 
-CyNFS 0.1.0 est une bibliothèque C++20 autonome pour simuler de la fumée et des gaz en 3D sur une grille eulérienne. Elle utilise [CyNNL 0.4.0](https://github.com/MrMybal/CyNNL), propose une référence CPU et un moteur optionnel Slang / Vulkan 1.3/1.4. Python, PyTorch et CUDA ne sont pas nécessaires.
+CyNFS 0.2.0 est une bibliothèque C++20 autonome pour simuler de la fumée et des gaz en 3D sur une grille eulérienne. Elle utilise [CyNNL 0.4.2](https://github.com/MrMybal/CyNNL), propose une référence CPU et un moteur optionnel Slang / Vulkan 1.3/1.4. Python, PyTorch et CUDA ne sont pas nécessaires.
 
 | Mode | Fonctionnement | Coût de référence sur RTX 3090, 128³ |
 | --- | --- | --- |
