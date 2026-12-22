@@ -7,6 +7,7 @@
 
 #include <doctest/doctest.h>
 
+#include <limits>
 #include <numeric>
 
 using namespace cynfs;
@@ -23,7 +24,150 @@ void randomState(FluidState& s, const ObstacleField& obs, const DomainBoundary& 
     enforceVelocityBoundaries(s, obs, b);
 }
 
+// A closed room (shell of solid cells 5..15) cut in two air pockets by a plate moving up: one
+// pocket loses volume, the other gains some, as when a door or a piston closes.
+struct ClosedRoom {
+    GridDims dims{24, 24, 24};
+    std::vector<uint8_t> mask;
+    ObstacleDesc plate{};
+
+    ClosedRoom() : mask(dims.cellCount(), 0u) {
+        for (uint32_t z = 5; z <= 15; ++z) {
+            for (uint32_t y = 5; y <= 15; ++y) {
+                for (uint32_t x = 5; x <= 15; ++x) {
+                    if (!inside(x, y, z)) mask[dims.cell(x, y, z)] = 1u;
+                }
+            }
+        }
+        plate.shape = 2u; // box
+        plate.centerX = plate.centerZ = 10.5f;
+        plate.centerY = 10.0f;
+        plate.sizeX = plate.sizeZ = 4.4f;
+        plate.sizeY = 0.6f;
+        plate.velY = 0.5f;
+    }
+    static bool inside(uint32_t x, uint32_t y, uint32_t z) {
+        const auto in = [](uint32_t a) { return a >= 6u && a <= 14u; };
+        return in(x) && in(y) && in(z);
+    }
+    // Largest divergence outside of the room.
+    double maxDivergenceOutside(const FluidState& s, const ObstacleField& obs) const {
+        std::vector<float> div(dims.cellCount());
+        computeDivergence(s, obs, div);
+        double m = 0.0;
+        for (uint32_t z = 0; z < dims.nz; ++z) {
+            for (uint32_t y = 0; y < dims.ny; ++y) {
+                for (uint32_t x = 0; x < dims.nx; ++x) {
+                    if (!inside(x, y, z)) m = std::max(m, double(std::fabs(div[dims.cell(x, y, z)])));
+                }
+            }
+        }
+        return m;
+    }
+};
+
 } // namespace
+
+TEST_CASE("solver: B2: PCG solves around a sealed pocket that changes volume") {
+    // The pockets have no exact solution (their divergence has a mean). It used to make the whole
+    // solution blow up: relative residual 1e8, divergence 1e8 outside of the room.
+    const ClosedRoom room;
+    const GridDims d = room.dims;
+    for (bool openDomain : {true, false}) {
+        DomainBoundary b{};
+        b.faces.fill(openDomain ? BoundaryType::Open : BoundaryType::Wall);
+        ObstacleField obs;
+        buildObstacleField(d, std::span<const ObstacleDesc>(&room.plate, 1), room.mask, obs);
+        FluidState s;
+        s.resize(d);
+        randomState(s, obs, b, 23);
+        PoissonSystem sys;
+        buildPoissonSystem(d, obs, b.openMask(), sys);
+        std::vector<float> div(d.cellCount()), p(d.cellCount());
+        computeDivergence(s, obs, div);
+        // Mean divergence of each pocket: what no pressure can remove.
+        double sum[2] = {0.0, 0.0};
+        uint32_t cells[2] = {0u, 0u};
+        const auto forPocketCells = [&](auto&& fn) {
+            for (uint32_t c = 0; c < d.cellCount(); ++c) {
+                const uint32_t x = c % d.nx, y = (c / d.nx) % d.ny, z = c / (d.nx * d.ny);
+                if (ClosedRoom::inside(x, y, z) && obs.solidId[c] == 0u) fn(c, float(y) + 0.5f > room.plate.centerY ? 1 : 0);
+            }
+        };
+        forPocketCells([&](uint32_t c, int k) { sum[k] += div[c]; ++cells[k]; });
+        REQUIRE(cells[0] > 0u);
+        REQUIRE(cells[1] > 0u);
+        CHECK(std::fabs(sum[0] / cells[0]) > 0.05);
+        CHECK(std::fabs(sum[1] / cells[1]) > 0.05);
+
+        const PressureSolveResult r = solvePcg(sys, div, p, PcgOptions{1e-9, 5000});
+        CHECK(r.relativeResidual < 1e-8);
+        subtractPressureGradient(s, obs, b, p);
+        enforceVelocityBoundaries(s, obs, b);
+        CHECK(room.maxDivergenceOutside(s, obs) < 1e-4);
+        computeDivergence(s, obs, div);
+        double worst = 0.0;
+        forPocketCells([&](uint32_t c, int k) { worst = std::max(worst, std::fabs(div[c] - sum[k] / cells[k])); });
+        CHECK(worst < 1e-4); // only the mean is left, spread evenly
+    }
+}
+
+TEST_CASE("solver: B2: a pressure that cannot be solved is reported") {
+    const GridDims d{6, 5, 4};
+    ObstacleField obs;
+    buildObstacleField(d, {}, {}, obs);
+    PoissonSystem sys;
+    buildPoissonSystem(d, obs, 63u, sys);
+    std::vector<float> div(d.cellCount(), 0.0f), p(d.cellCount(), 5.0f);
+    CHECK_FALSE(solvePcg(sys, div, p).diverged);
+    div[7] = 1.0f;
+    const PressureSolveResult good = solvePcg(sys, div, p);
+    CHECK_FALSE(good.diverged);
+    CHECK(good.relativeResidual < 1e-7);
+    for (float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        div[9] = bad;
+        CHECK(solvePcg(sys, div, p).diverged);
+        CHECK(maxAbs(p) == 0.0f); // the best known solution, not NaN
+    }
+    // Not a Poisson matrix (diagonal too small, so not positive): the conjugate gradient goes
+    // astray, and what it returns is never worse than p = 0.
+    div[9] = 0.5f;
+    for (CellStencil& s : sys.stencils) s.diag = std::max(1u, s.diag / 3u);
+    const PressureSolveResult lost = solvePcg(sys, div, p);
+    CHECK(lost.diverged);
+    CHECK(allFinite(p));
+    CHECK(poissonRelativeResidual(sys, div, p) <= 1.0 + 1e-6);
+
+    // A session finishes the step without that pressure and says so.
+    SceneParams sc{};
+    auto sr = makeSceneSession(sc, {12, 12, 12}, PressureSolver::Pcg);
+    REQUIRE(sr.ok());
+    REQUIRE(runScene(sr.value(), sc, 2).ok());
+    sr.value().mutableState().density[0] = std::numeric_limits<float>::infinity();
+    CHECK(sr.value().step().code == StatusCode::OutOfRange);
+    CHECK(sr.value().frame() == 3u);
+    sr.value().reset();
+    CHECK(runScene(sr.value(), sc, 2).ok());
+}
+
+TEST_CASE("solver: B2: a session keeps its speeds when a plate moves in a closed room") {
+    ClosedRoom room;
+    SceneParams sc{};
+    auto sr = makeSceneSession(sc, room.dims, PressureSolver::Pcg);
+    REQUIRE(sr.ok());
+    CpuNfsSession& s = sr.value();
+    s.setUserObstacleMask(room.mask);
+    for (int i = 0; i < 10; ++i) {
+        SceneFrame f = evaluateScene(sc, room.dims, s.time());
+        f.obstacles.assign(1, room.plate);
+        REQUIRE(applyScene(s, f).ok());
+        REQUIRE(s.step().ok());
+        CHECK(s.lastStats().solverResidual < 1e-6);
+        CHECK(maxAbs(s.state().v) < 5.0f);
+        CHECK(room.maxDivergenceOutside(s.state(), s.obstacles()) < 1e-4);
+        room.plate.centerY += room.plate.velY * s.params().dt;
+    }
+}
 
 TEST_CASE("solver: PCG reference projection is divergence-free (< 1e-4) with obstacles and open faces") {
     const GridDims d{20, 18, 16};

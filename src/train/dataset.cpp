@@ -69,6 +69,10 @@ Result<PressureDataset> generatePressureDataset(const DatasetOptions& opt, const
                 s.divergence.assign(sess.divergence().begin(), sess.divergence().end());
                 s.pressureGT.assign(s.divergence.size(), 0.0f);
                 const PressureSolveResult r = solvePcg(sess.poisson(), s.divergence, s.pressureGT, opt.groundTruth);
+                if (r.diverged) {
+                    return Status::error(StatusCode::OutOfRange, "generatePressureDataset: no ground truth, the PCG "
+                                         "diverged (scene " + std::to_string(si) + ", step " + std::to_string(t) + ")");
+                }
                 if (desc.solver == PressureSolver::Pcg) {
                     std::copy(s.pressureGT.begin(), s.pressureGT.end(), sess.mutablePressure().begin());
                     solved = true;

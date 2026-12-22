@@ -191,6 +191,10 @@ Status CpuNfsSession::solvePressure() {
     }
     m.stats.solverIterations = r.iterations;
     m.stats.solverResidual = r.relativeResidual;
+    if (r.diverged) {
+        return Status::error(StatusCode::OutOfRange, "solvePressure: the pressure solver diverged; the fields hold "
+                                                     "values it cannot use (see reset())");
+    }
     return Status::success();
 }
 
@@ -211,8 +215,11 @@ Status CpuNfsSession::step() {
         beginStep();
         advect();
         prepareProjection();
-        if (auto st = solvePressure(); !st.ok()) return st;
-        project();
+        const Status solved = solvePressure();
+        if (solved.code == StatusCode::InvalidArgument) return solved;
+        project(); // also with the pressure of a solver that diverged: the best one it met
+        endStep();
+        return solved;
     }
     endStep();
     return Status::success();

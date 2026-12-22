@@ -6,6 +6,7 @@
 #include "cynnl/core/thread_pool.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <vector>
 
@@ -36,6 +37,53 @@ double dot(std::span<const double> a, std::span<const double> b) {
         },
         [](double x, double y) { return x + y; }, 4096u);
 }
+
+// Air pockets that no open face reaches: their pressure is known up to a constant only.
+struct SealedPockets {
+    std::vector<uint32_t> pocketOf; // per cell: 0 = solid or connected to an open face, else 1 + index
+    std::vector<uint32_t> cells;    // per pocket
+
+    explicit SealedPockets(const PoissonSystem& sys) : pocketOf(sys.stencils.size(), 0u) {
+        const uint32_t n = static_cast<uint32_t>(sys.stencils.size());
+        const uint32_t stride[6] = {1u, 1u, sys.dims.nx, sys.dims.nx, sys.dims.nx * sys.dims.ny,
+                                    sys.dims.nx * sys.dims.ny};
+        std::vector<uint8_t> seen(n, 0u);
+        std::vector<uint32_t> queue;
+        for (uint32_t first = 0; first < n; ++first) {
+            if (seen[first] != 0u || sys.stencils[first].diag == 0u) continue;
+            bool open = false;
+            queue.assign(1, first);
+            seen[first] = 1u;
+            for (size_t i = 0; i < queue.size(); ++i) {
+                const uint32_t c = queue[i];
+                const CellStencil s = sys.stencils[c];
+                if (s.diag > uint32_t(std::popcount(s.fluidNeighbors))) open = true;
+                for (uint32_t k = 0; k < 6u; ++k) {
+                    if ((s.fluidNeighbors & (1u << k)) == 0u) continue;
+                    const uint32_t nb = (k & 1u) != 0u ? c + stride[k] : c - stride[k];
+                    if (seen[nb] != 0u) continue;
+                    seen[nb] = 1u;
+                    queue.push_back(nb);
+                }
+            }
+            if (open) continue;
+            cells.push_back(static_cast<uint32_t>(queue.size()));
+            for (uint32_t c : queue) pocketOf[c] = static_cast<uint32_t>(cells.size());
+        }
+    }
+
+    // Subtracts from v its mean over each pocket.
+    void removeMeans(std::span<double> v) const {
+        if (cells.empty()) return;
+        std::vector<double> mean(cells.size() + 1u, 0.0);
+        for (size_t c = 0; c < v.size(); ++c) mean[pocketOf[c]] += v[c];
+        mean[0] = 0.0;
+        for (size_t k = 0; k < cells.size(); ++k) mean[k + 1u] /= double(cells[k]);
+        for (size_t c = 0; c < v.size(); ++c) {
+            if (pocketOf[c] != 0u) v[c] -= mean[pocketOf[c]];
+        }
+    }
+};
 
 } // namespace
 
@@ -115,47 +163,54 @@ PressureSolveResult solvePcg(const PoissonSystem& sys, std::span<const float> di
     const size_t n = div.size();
     std::vector<double> x(n, 0.0), r(n, 0.0), z(n, 0.0), s(n, 0.0), q(n, 0.0);
     std::vector<double> invDiag(n, 0.0);
-    double meanB = 0.0;
-    uint32_t active = 0;
     for (size_t c = 0; c < n; ++c) {
         const uint32_t dg = sys.stencils[c].diag;
         if (dg == 0u) continue;
         invDiag[c] = 1.0 / double(dg);
         r[c] = -double(div[c]);
-        meanB += r[c];
-        ++active;
     }
-    if (!sys.hasDirichlet && active > 0) {
-        meanB /= double(active);
-        for (size_t c = 0; c < n; ++c) {
-            if (invDiag[c] != 0.0) r[c] -= meanB;
-        }
-    }
+    const double dNorm = std::sqrt(dot(r, r));
+    const SealedPockets pockets(sys);
+    pockets.removeMeans(r);
     const double bNorm = std::sqrt(dot(r, r));
     PressureSolveResult res{};
-    if (bNorm == 0.0) {
+    if (!std::isfinite(bNorm) || bNorm <= 1e-14 * dNorm) {
+        // Not a number, or nothing solvable: rounding errors only once the means are removed.
         std::fill(p.begin(), p.end(), 0.0f);
+        res.diverged = !std::isfinite(bNorm);
+        res.relativeResidual = res.diverged ? 1.0 : 0.0;
         return res;
     }
     for (size_t c = 0; c < n; ++c) z[c] = r[c] * invDiag[c];
     s = z;
     double rho = dot(r, z);
     const auto un = static_cast<uint32_t>(n);
+    // Best solution met. x = 0 comes first; x is copied only when the residual rises after a best.
+    std::vector<double> bestX;
+    double best = 1.0;
+    double last = 1.0;
+    bool xIsBest = true;
     for (uint32_t it = 1; it <= opt.maxIterations; ++it) {
         applyPoisson(sys, std::span<const double>(s), std::span<double>(q));
         const double sq = dot(s, q);
-        if (!(sq > 0.0)) break;
+        if (!(sq > 0.0)) {
+            res.diverged = sq != 0.0 && best >= 1.0; // 0: nothing left to solve
+            break;
+        }
         const double alpha = rho / sq;
         cynnl::parallelFor(un, [&](uint32_t b, uint32_t e, uint32_t) {
-            for (uint32_t c = b; c < e; ++c) {
-                x[c] += alpha * s[c];
-                r[c] -= alpha * q[c];
-            }
+            for (uint32_t c = b; c < e; ++c) r[c] -= alpha * q[c];
         }, 4096u);
-        const double rn = std::sqrt(dot(r, r));
+        last = std::sqrt(dot(r, r)) / bNorm;
         res.iterations = it;
-        res.relativeResidual = rn / bNorm;
-        if (res.relativeResidual < opt.relativeTolerance) break;
+        const bool better = last < best;
+        if (!better && xIsBest) bestX = x;
+        xIsBest = better;
+        if (better) best = last;
+        cynnl::parallelFor(un, [&](uint32_t b, uint32_t e, uint32_t) {
+            for (uint32_t c = b; c < e; ++c) x[c] += alpha * s[c];
+        }, 4096u);
+        if (last < opt.relativeTolerance || !std::isfinite(last)) break;
         cynnl::parallelFor(un, [&](uint32_t b, uint32_t e, uint32_t) {
             for (uint32_t c = b; c < e; ++c) z[c] = r[c] * invDiag[c];
         }, 4096u);
@@ -166,16 +221,10 @@ PressureSolveResult solvePcg(const PoissonSystem& sys, std::span<const float> di
             for (uint32_t c = b; c < e; ++c) s[c] = z[c] + beta * s[c];
         }, 4096u);
     }
-    if (!sys.hasDirichlet && active > 0) {
-        double mean = 0.0;
-        for (size_t c = 0; c < n; ++c) {
-            if (invDiag[c] != 0.0) mean += x[c];
-        }
-        mean /= double(active);
-        for (size_t c = 0; c < n; ++c) {
-            if (invDiag[c] != 0.0) x[c] -= mean;
-        }
-    }
+    if (!xIsBest) x.swap(bestX);
+    res.relativeResidual = best;
+    res.diverged = res.diverged || !(last <= 1.0);
+    pockets.removeMeans(x);
     for (size_t c = 0; c < n; ++c) p[c] = invDiag[c] != 0.0 ? float(x[c]) : 0.0f;
     return res;
 }
