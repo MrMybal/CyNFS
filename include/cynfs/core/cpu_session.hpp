@@ -109,7 +109,7 @@ public:
     [[nodiscard]] std::span<const float> pressure() const noexcept;
     [[nodiscard]] std::span<float> mutablePressure() noexcept;
     [[nodiscard]] const StepStats& lastStats() const noexcept;
-    [[nodiscard]] float time() const noexcept;
+    [[nodiscard]] double time() const noexcept; // sum of the dt of the steps
     [[nodiscard]] uint64_t frame() const noexcept;
     [[nodiscard]] const CpuSessionDesc& desc() const noexcept;
 

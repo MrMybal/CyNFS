@@ -132,7 +132,7 @@ struct VkNfsSession::Impl {
     LatentControls controls{};
     bool pendingInit = true;
     bool pendingLatentInit = false;
-    float time = 0.0f;
+    double time = 0.0;
     uint64_t frame = 0;
 
     BufferSlice grid() const { return scene.slice(kSceneGridOffset, sizeof(GpuGrid)); }
@@ -518,7 +518,7 @@ void VkNfsSession::reset() noexcept {
     impl_->pendingInit = true;
     impl_->pendingLatentInit = impl_->hasLatent;
     impl_->latentPending = 0.0;
-    impl_->time = 0.0f;
+    impl_->time = 0.0;
     impl_->frame = 0;
 }
 
@@ -1033,7 +1033,7 @@ BufferSlice VkNfsSession::cellVelocityBuffer() const noexcept { return impl_->ce
 BufferSlice VkNfsSession::statsBuffer() const noexcept { return impl_->stats.slice(); }
 const VkNfsSessionCreateInfo& VkNfsSession::desc() const noexcept { return impl_->desc; }
 const GridDims& VkNfsSession::dims() const noexcept { return impl_->dims; }
-float VkNfsSession::time() const noexcept { return impl_->time; }
+double VkNfsSession::time() const noexcept { return impl_->time; }
 uint64_t VkNfsSession::frame() const noexcept { return impl_->frame; }
 const cynnl::vk::VkNetwork* VkNfsSession::pressureNetwork() const noexcept {
     return impl_->pressureNet ? &*impl_->pressureNet : nullptr;

@@ -38,7 +38,7 @@ struct SceneFrame {
     LatentControls controls{};
 };
 
-[[nodiscard]] SceneFrame evaluateScene(const SceneParams& params, const GridDims& dims, float time);
+[[nodiscard]] SceneFrame evaluateScene(const SceneParams& params, const GridDims& dims, double time);
 
 // Default simulation parameters tuned for the scenes (dt = 0.5).
 [[nodiscard]] SimParams defaultSimParams(ScenePreset preset);

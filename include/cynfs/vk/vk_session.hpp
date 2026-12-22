@@ -153,7 +153,7 @@ public:
 
     [[nodiscard]] const VkNfsSessionCreateInfo& desc() const noexcept;
     [[nodiscard]] const GridDims& dims() const noexcept;
-    [[nodiscard]] float time() const noexcept;
+    [[nodiscard]] double time() const noexcept; // sum of the dt of the steps
     [[nodiscard]] uint64_t frame() const noexcept;
     [[nodiscard]] const cynnl::vk::VkNetwork* pressureNetwork() const noexcept;
     [[nodiscard]] const cynnl::vk::VkNetwork* latentNetwork() const noexcept;

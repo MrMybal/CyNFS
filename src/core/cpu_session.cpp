@@ -44,7 +44,7 @@ struct CpuNfsSession::Impl {
     std::vector<float> div, p, scratch, vort;
     CpuPressurePredictor predictor;
     StepStats stats{};
-    float time = 0.0f;
+    double time = 0.0; // a float loses 1/60 s steps after a few hours
     uint64_t frame = 0;
     // Mode 2
     std::vector<float> z;
@@ -62,7 +62,7 @@ struct CpuNfsSession::Impl {
         p.assign(n, 0.0f);
         stats = StepStats{};
         latentPending = 0.0;
-        time = 0.0f;
+        time = 0.0;
         frame = 0;
         if (desc.mode == SimMode::NeuralLatentFluid) {
             const LatentBasis& b = model->basis;
@@ -263,7 +263,7 @@ std::span<const float> CpuNfsSession::divergence() const noexcept { return impl_
 std::span<const float> CpuNfsSession::pressure() const noexcept { return impl_->p; }
 std::span<float> CpuNfsSession::mutablePressure() noexcept { return impl_->p; }
 const StepStats& CpuNfsSession::lastStats() const noexcept { return impl_->stats; }
-float CpuNfsSession::time() const noexcept { return impl_->time; }
+double CpuNfsSession::time() const noexcept { return impl_->time; }
 uint64_t CpuNfsSession::frame() const noexcept { return impl_->frame; }
 const CpuSessionDesc& CpuNfsSession::desc() const noexcept { return impl_->desc; }
 std::span<const float> CpuNfsSession::latent() const noexcept { return impl_->z; }

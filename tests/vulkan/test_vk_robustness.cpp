@@ -86,6 +86,17 @@ TEST_CASE("vulkan: a wind tunnel always starts with the inflow speed") {
     CHECK(different == 0);
 }
 
+TEST_CASE("vulkan B5: the clock of a session is still right after hours") {
+    CYNFS_REQUIRE_GPU();
+    vk::VkNfsSessionCreateInfo ci{};
+    ci.dims = {8, 8, 8};
+    ci.params.dt = 1.0f / 60.0f;
+    auto r = vk::VkNfsSession::create(host->ctx(), ci);
+    REQUIRE(r.ok());
+    for (uint32_t i = 0; i < 8u * 3600u * 60u; ++i) r.value().endStep();
+    CHECK(std::fabs(r.value().time() - 28800.0) < 0.01);
+}
+
 TEST_CASE("vulkan B1: reset() restarts the simulation from the state of create()") {
     CYNFS_REQUIRE_GPU();
     const GridDims d{20, 16, 12};
@@ -110,7 +121,7 @@ TEST_CASE("vulkan B1: reset() restarts the simulation from the state of create()
         REQUIRE(s.downloadState(host->queue(), host->commandPool(), again).ok());
         CHECK_FALSE(isFinite(again));
         s.reset();
-        CHECK(s.time() == 0.0f);
+        CHECK(s.time() == 0.0);
         CHECK(s.frame() == 0u);
         REQUIRE(runVkScene(*host, s, sc, 7).ok());
         REQUIRE(s.downloadState(host->queue(), host->commandPool(), again).ok());

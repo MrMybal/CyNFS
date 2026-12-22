@@ -230,6 +230,25 @@ TEST_CASE("B4: what a session cannot use is refused, not dropped") {
     CHECK(maxAbs(state.density) == 0.0f);
 }
 
+TEST_CASE("B5: the clock of a session is still right after hours") {
+    // Summed in float, 8 hours at 60 Hz read as 8 h 10 min.
+    CpuSessionDesc d{};
+    d.dims = {4, 4, 4};
+    d.params.dt = 1.0f / 60.0f;
+    auto sr = CpuNfsSession::create(d);
+    REQUIRE(sr.ok());
+    CpuNfsSession& s = sr.value();
+    const uint32_t steps = 8u * 3600u * 60u;
+    for (uint32_t i = 0; i < steps; ++i) s.endStep();
+    CHECK(std::fabs(s.time() - 28800.0) < 0.01);
+    CHECK(s.frame() == steps);
+    // The scenes follow it: at that hour, a float moves by 2 ms steps.
+    SceneParams sc = plume();
+    sc.obstaclePeriod = 1.0f;
+    const auto center = [&](double t) { return evaluateScene(sc, {64, 64, 64}, t).obstacles[0].centerX; };
+    CHECK(center(28800.0) != center(28800.001));
+}
+
 TEST_CASE("B1: reset() gives back the state of create(), whatever the fields hold") {
     for (ScenePreset preset : {ScenePreset::PlumeAroundObstacle, ScenePreset::MovingObstacle}) {
         SceneParams sc{};
@@ -245,7 +264,7 @@ TEST_CASE("B1: reset() gives back the state of create(), whatever the fields hol
         (void)s.step();
         s.reset();
         CHECK(sameState(s.state(), initial));
-        CHECK(s.time() == 0.0f);
+        CHECK(s.time() == 0.0);
         CHECK(s.frame() == 0u);
         CHECK(s.lastStats().solverIterations == 0u);
         CHECK(maxAbs(std::vector<float>(s.pressure().begin(), s.pressure().end())) == 0.0f);

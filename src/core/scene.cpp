@@ -48,12 +48,12 @@ SimParams defaultSimParams(ScenePreset preset) {
     return p;
 }
 
-SceneFrame evaluateScene(const SceneParams& prm, const GridDims& d, float time) {
+SceneFrame evaluateScene(const SceneParams& prm, const GridDims& d, double time) {
     SceneFrame f{};
     const float nx = float(d.nx), ny = float(d.ny), nz = float(d.nz);
     const float minDim = std::min({nx, ny, nz});
     const float w = kTwoPi / std::max(prm.obstaclePeriod, 1e-3f);
-    const float phase = w * time + prm.obstaclePhase;
+    const float phase = float(double(w) * time) + prm.obstaclePhase;
     f.controls.inflow = prm.inflow;
     f.controls.windX = prm.windX;
     f.controls.windZ = prm.windZ;
