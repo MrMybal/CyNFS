@@ -153,3 +153,36 @@ TEST_CASE("vulkan Mode 2: latent stepper + decoder match the CPU session and rol
     CHECK(allFinite(vel));
     CHECK(maxAbs(rho) < 3.0f * model.latent.densityScale);
 }
+
+TEST_CASE("vulkan B3: the latent mode moves at the trained speed whatever the time step") {
+    CYNFS_REQUIRE_GPU();
+    NfsModel model = makeLatentModel(); // one transition = 0.5
+    const auto make = [&](float dt) {
+        vk::VkNfsSessionCreateInfo ci{};
+        ci.dims = {8, 8, 8};
+        ci.mode = SimMode::NeuralLatentFluid;
+        ci.params.dt = dt;
+        ci.model = &model;
+        auto r = vk::VkNfsSession::create(host->ctx(), ci);
+        REQUIRE(r.ok());
+        REQUIRE(r.value().uploadModel(host->queue(), host->commandPool(), model).ok());
+        return std::move(r.value());
+    };
+    const auto codeAfter = [&](float dt, uint32_t steps) {
+        vk::VkNfsSession s = make(dt);
+        REQUIRE(s.step(host->queue(), host->commandPool(), steps).ok());
+        std::vector<float> z;
+        REQUIRE(s.downloadLatent(host->queue(), host->commandPool(), z).ok());
+        return z;
+    };
+    const std::vector<float> want = codeAfter(0.5f, 12);
+    CHECK(want != codeAfter(0.5f, 11));
+    CHECK(codeAfter(0.25f, 24) == want);
+    CHECK(codeAfter(0.25f, 23) == codeAfter(0.5f, 11));
+    CHECK(codeAfter(1.0f, 6) == want);
+    vk::VkNfsSession s = make(1000.0f);
+    CHECK(s.step(host->queue(), host->commandPool()).code == StatusCode::InvalidArgument);
+    CHECK(s.frame() == 0u);
+    model.basis.zStd[1] = 0.0f;
+    CHECK(s.uploadModel(host->queue(), host->commandPool(), model).code == StatusCode::InvalidArgument);
+}

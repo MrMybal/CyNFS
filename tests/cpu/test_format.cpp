@@ -1,6 +1,8 @@
 // Copyright (c) 2026 CyNFS Contributors
 // SPDX-License-Identifier: MIT
 
+#include "test_helpers.hpp"
+
 #include "cynfs/core/format.hpp"
 
 #include <doctest/doctest.h>
@@ -9,6 +11,7 @@
 #include <filesystem>
 
 using namespace cynfs;
+using namespace cynfs_test;
 
 namespace {
 
@@ -26,26 +29,10 @@ NfsModel makeModel(bool pressure, bool latent) {
         m.hasPressure = true;
     }
     if (latent) {
-        const uint32_t K = 5;
-        m.latent.latentDims = {4, 4, 4};
-        m.latent.latentDim = K;
-        m.latent.densityScale = 2.0f;
-        m.latent.velocityScale = 3.0f;
-        LatentBasis& b = m.basis;
-        b.latentDim = K;
-        b.stateSize = 64u * kLatentChannels;
-        b.mean.resize(b.stateSize);
-        b.basis.resize(size_t(K) * b.stateSize);
-        for (size_t i = 0; i < b.basis.size(); ++i) b.basis[i] = float(i % 17) * 0.01f;
-        for (size_t i = 0; i < b.mean.size(); ++i) b.mean[i] = float(i) * 0.001f;
-        b.eigenvalues.assign(K, 1.0f);
-        b.zMin.assign(K, -1.0f);
-        b.zMax.assign(K, 1.0f);
-        b.zStd.assign(K, 0.5f);
-        b.dStd.assign(K, 0.1f);
-        auto net = cynnl::CpuNetwork::create(makeLatentStepperConfig(K, 16, 3));
-        REQUIRE(net.ok());
-        m.stepper = std::move(net.value());
+        NfsModel l = makeLatentModel();
+        m.latent = l.latent;
+        m.basis = std::move(l.basis);
+        m.stepper = std::move(l.stepper);
         m.hasLatent = true;
     }
     return m;
@@ -68,6 +55,7 @@ TEST_CASE("format: .cynfs round trip keeps every field and network bit-exact") {
     CHECK(r.pressure.trainedDims == GridDims{24, 20, 16});
     CHECK(r.pressure.preset == NeuralPreset::Tiny);
     CHECK(r.latent.latentDims == GridDims{4, 4, 4});
+    CHECK(r.latent.transitionDt == 0.5f);
     CHECK(r.basis.basis == m.basis.basis);
     CHECK(r.basis.mean == m.basis.mean);
     CHECK(r.basis.dStd == m.basis.dStd);

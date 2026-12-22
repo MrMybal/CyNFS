@@ -18,7 +18,7 @@
 //   Sections
 //     PINF  PressureModelInfoBlob (64 bytes)
 //     PNET  .cynnl bytes of the pressure predictor (CyNNL serializeNetwork, EMA included)
-//     LINF  LatentModelInfoBlob (64 bytes)
+//     LINF  LatentModelInfoBlob (64 bytes); f32 at offset 28 = transitionDt since 0.2, 0 before
 //     LMEA  float[S]          mean state
 //     LBAS  float[K * S]      PCA basis rows
 //     LSTA  float[5 * K]      eigenvalues, zMin, zMax, zStd, dStd
@@ -70,6 +70,10 @@ struct NfsModel {
                                                              uint64_t seed = 42, float learningRate = 2e-3f);
 [[nodiscard]] cynnl::NetworkConfig makeLatentStepperConfig(uint32_t latentDim, uint32_t hiddenWidth = 64,
                                                            uint64_t seed = 7, float learningRate = 1e-3f);
+
+// InvalidArgument when a part of the model cannot be used (dimensions, values that are not finite,
+// invalid statistics). Loading, saving and the sessions call it.
+[[nodiscard]] Status validateModel(const NfsModel& model);
 
 [[nodiscard]] Result<std::vector<uint8_t>> serializeModel(const NfsModel& model);
 [[nodiscard]] Result<NfsModel> deserializeModel(std::span<const uint8_t> bytes);

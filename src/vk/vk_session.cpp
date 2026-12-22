@@ -122,6 +122,7 @@ struct VkNfsSession::Impl {
     std::optional<cynnl::vk::VkNetwork> stepper;
     cynnl::vk::InlineEvalDescBuffer stepperDesc;
     GpuBuffer latentMean, latentBasis, latentStats, latentZ, latentX, cellVel;
+    double latentPending = 0.0;  // see latentTransitions
     std::vector<float> latentZ0; // code of the empty state, written back after reset()
 
     // Host scene
@@ -380,6 +381,7 @@ Status VkNfsSession::recordUploadModel(VkCommandBuffer cmd, const NfsModel& mode
                                        const cynnl::vk::StagingRange& staging) {
     if (!impl_) return Status::error(StatusCode::InvalidArgument, "VkNfsSession: uninitialized");
     Impl& m = *impl_;
+    if (auto st = validateModel(model); !st.ok()) return st;
     if (staging.mapped == nullptr || staging.buffer.size < modelUploadStagingBytes()) {
         return Status::error(StatusCode::InvalidArgument, "recordUploadModel: staging range too small or not mapped");
     }
@@ -422,6 +424,7 @@ Status VkNfsSession::recordUploadModel(VkCommandBuffer cmd, const NfsModel& mode
         copyTo(m.latentStats, t.stats.data(), uint64_t(m.latentK) * 16u);
         copyTo(m.latentZ, t.z0.data(), uint64_t(m.latentK) * 4u);
         m.latentZ0 = t.z0;
+        m.latentPending = 0.0;
         m.latentInfo = model.latent;
     }
     m.ctx.barrierTransferToCompute(cmd);
@@ -444,6 +447,7 @@ Status uploadBytes(const cynnl::vk::VkContext& ctx, VkQueue queue, VkCommandPool
 Status VkNfsSession::uploadModel(VkQueue queue, VkCommandPool pool, const NfsModel& model) {
     if (!impl_) return Status::error(StatusCode::InvalidArgument, "VkNfsSession: uninitialized");
     Impl& m = *impl_;
+    if (auto st = validateModel(model); !st.ok()) return st;
     if (m.pressureNet) {
         if (!model.hasPressure || model.pressureNet.inputDim() != m.pressureNet->inputDim()) {
             return Status::error(StatusCode::InvalidArgument, "uploadModel: pressure model does not match the session");
@@ -473,6 +477,7 @@ Status VkNfsSession::uploadModel(VkQueue queue, VkCommandPool pool, const NfsMod
             return st;
         }
         m.latentZ0 = t.z0;
+        m.latentPending = 0.0;
         m.latentInfo = model.latent;
     }
     return Status::success();
@@ -510,6 +515,7 @@ Status VkNfsSession::setLatentControls(const LatentControls& c) {
 void VkNfsSession::reset() noexcept {
     impl_->pendingInit = true;
     impl_->pendingLatentInit = impl_->hasLatent;
+    impl_->latentPending = 0.0;
     impl_->time = 0.0f;
     impl_->frame = 0;
 }
@@ -823,6 +829,8 @@ Status VkNfsSession::recordProject(VkCommandBuffer cmd) {
 Status VkNfsSession::recordLatentStep(VkCommandBuffer cmd) {
     Impl& m = *impl_;
     if (!m.hasLatent) return Status::error(StatusCode::InvalidArgument, "recordLatentStep: no latent model");
+    const auto transitions = latentTransitions(m.latentInfo, m.desc.params.dt, m.latentPending);
+    if (!transitions.ok()) return transitions.status();
     m.recordInit(cmd);
     m.recordScene(cmd);
     struct {
@@ -835,8 +843,10 @@ Status VkNfsSession::recordLatentStep(VkCommandBuffer cmd) {
     const auto net = inlineNetworkBindings(*m.stepper, m.desc.useEmaWeights, m.dummy.slice());
     const std::array<BufferSlice, 11> bufs{m.latentStats.slice(), m.latentZ.slice(), m.stepperDesc.slice(),
                                            net[0], net[1], net[2], net[3], net[4], net[5], net[6], net[7]};
-    if (auto st = recordKernel(cmd, m.k.latentStep, bufs, &pc, sizeof(pc), 1); !st.ok()) return st;
-    m.barrier(cmd);
+    for (uint32_t i = 0; i < transitions.value(); ++i) {
+        if (auto st = recordKernel(cmd, m.k.latentStep, bufs, &pc, sizeof(pc), 1); !st.ok()) return st;
+        m.barrier(cmd);
+    }
     struct {
         uint32_t stateSize, latentDim, pad0, pad1;
     } dpc{static_cast<uint32_t>(m.latentS), m.latentK, 0, 0};

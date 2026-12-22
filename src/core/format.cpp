@@ -5,6 +5,7 @@
 
 #include "cynnl/core/serializer.hpp"
 
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <string>
@@ -58,7 +59,7 @@ struct LatentInfoBlob {
     float densityScale;
     float velocityScale;
     float clampMargin;
-    uint32_t reserved0;
+    float transitionDt; // 0 in the files of CyNFS 0.1
     uint64_t stateSize;
     uint32_t reserved[6];
 };
@@ -137,7 +138,27 @@ cynnl::NetworkConfig makeLatentStepperConfig(uint32_t latentDim, uint32_t hidden
     return c;
 }
 
+Status validateModel(const NfsModel& m) {
+    const auto bad = [](const char* what) { return Status::error(StatusCode::InvalidArgument, what); };
+    if (m.hasPressure) {
+        const PressureModelInfo& p = m.pressure;
+        if (p.pyramidLevels == 0u || p.pyramidLevels > kMaxPyramidLevels) return bad("pressure model: bad pyramid levels");
+        if (!std::isfinite(p.outputScale) || p.outputScale <= 0.0f) return bad("pressure model: bad output scale");
+        if (m.pressureNet.inputDim() != featureCount(p.pyramidLevels) || m.pressureNet.outputDim() != 1u) {
+            return bad("pressure model: the network does not match the pyramid levels");
+        }
+    }
+    if (m.hasLatent) {
+        if (auto st = validateLatent(m.latent, m.basis); !st.ok()) return st;
+        if (m.stepper.inputDim() != m.basis.latentDim + kLatentControlDim || m.stepper.outputDim() != m.basis.latentDim) {
+            return bad("latent model: the stepper does not match the basis");
+        }
+    }
+    return Status::success();
+}
+
 Result<std::vector<uint8_t>> serializeModel(const NfsModel& m) {
+    if (auto st = validateModel(m); !st.ok()) return err(st.code, st.message);
     std::vector<Section> sections;
     uint32_t flags = 0;
     if (m.hasPressure) {
@@ -159,11 +180,6 @@ Result<std::vector<uint8_t>> serializeModel(const NfsModel& m) {
     if (m.hasLatent) {
         flags |= 2u;
         const LatentBasis& b = m.basis;
-        if (b.mean.size() != b.stateSize || b.basis.size() != size_t(b.latentDim) * b.stateSize ||
-            b.zMin.size() != b.latentDim || b.zMax.size() != b.latentDim || b.zStd.size() != b.latentDim ||
-            b.dStd.size() != b.latentDim || b.eigenvalues.size() != b.latentDim) {
-            return err(StatusCode::InvalidArgument, "inconsistent latent basis sizes");
-        }
         LatentInfoBlob li{};
         li.nx = m.latent.latentDims.nx;
         li.ny = m.latent.latentDims.ny;
@@ -172,6 +188,7 @@ Result<std::vector<uint8_t>> serializeModel(const NfsModel& m) {
         li.densityScale = m.latent.densityScale;
         li.velocityScale = m.latent.velocityScale;
         li.clampMargin = m.latent.clampMargin;
+        li.transitionDt = m.latent.transitionDt;
         li.stateSize = b.stateSize;
         sections.push_back(makeSection("LINF", podBytes(li)));
         sections.push_back(makeSection("LMEA", floatBytes(b.mean)));
@@ -260,7 +277,7 @@ Result<NfsModel> deserializeModel(std::span<const uint8_t> bytes) {
         if (pi.value().size() != sizeof(PressureInfoBlob)) return err(StatusCode::InvalidFormat, "bad PINF size");
         PressureInfoBlob b{};
         std::memcpy(&b, pi.value().data(), sizeof(b));
-        if (b.pyramidLevels == 0u || b.pyramidLevels > kMaxPyramidLevels || b.preset > 1u || !(b.outputScale > 0.0f)) {
+        if (b.pyramidLevels == 0u || b.pyramidLevels > kMaxPyramidLevels || b.preset > 1u) {
             return err(StatusCode::InvalidFormat, "bad pressure model info");
         }
         m.pressure.pyramidLevels = b.pyramidLevels;
@@ -274,9 +291,6 @@ Result<NfsModel> deserializeModel(std::span<const uint8_t> bytes) {
         auto net = cynnl::deserializeNetwork(pn.value());
         if (!net.ok()) return net.status();
         m.pressureNet = std::move(net.value());
-        if (m.pressureNet.inputDim() != featureCount(b.pyramidLevels) || m.pressureNet.outputDim() != 1u) {
-            return err(StatusCode::InvalidFormat, "pressure network dimensions do not match the model info");
-        }
         m.hasPressure = true;
     }
     if (h.flags & 2u) {
@@ -295,6 +309,7 @@ Result<NfsModel> deserializeModel(std::span<const uint8_t> bytes) {
         m.latent.densityScale = b.densityScale;
         m.latent.velocityScale = b.velocityScale;
         m.latent.clampMargin = b.clampMargin;
+        m.latent.transitionDt = b.transitionDt;
         LatentBasis& lb = m.basis;
         lb.latentDim = b.latentDim;
         lb.stateSize = b.stateSize;
@@ -321,12 +336,10 @@ Result<NfsModel> deserializeModel(std::span<const uint8_t> bytes) {
         auto net = cynnl::deserializeNetwork(ln.value());
         if (!net.ok()) return net.status();
         m.stepper = std::move(net.value());
-        if (m.stepper.inputDim() != b.latentDim + kLatentControlDim || m.stepper.outputDim() != b.latentDim) {
-            return err(StatusCode::InvalidFormat, "stepper dimensions do not match the latent info");
-        }
         m.hasLatent = true;
     }
     if (!m.hasPressure && !m.hasLatent) return err(StatusCode::InvalidFormat, "no model in file");
+    if (auto st = validateModel(m); !st.ok()) return err(StatusCode::InvalidFormat, st.message);
     return m;
 }
 

@@ -150,6 +150,7 @@ if(CYNFS_BUILD_TESTS)
         tests/cpu/test_format.cpp
         tests/cpu/test_solver.cpp
         tests/cpu/test_integration.cpp
+        tests/cpu/test_latent.cpp
         tests/cpu/test_loss_grad.cpp
         tests/cpu/test_pyramid.cpp
         tests/cpu/test_robustness.cpp

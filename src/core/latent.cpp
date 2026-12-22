@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <string>
 
 namespace cynfs {
 
@@ -17,6 +18,51 @@ Status validateLatentControls(const LatentControls& controls) {
         return Status::error(StatusCode::InvalidArgument, "the latent controls have a non-finite value");
     }
     return Status::success();
+}
+
+Status validateLatent(const LatentModelInfo& info, const LatentBasis& b) {
+    const auto bad = [](const char* what) {
+        return Status::error(StatusCode::InvalidArgument, std::string("latent model: ") + what);
+    };
+    if (auto st = validateDims(info.latentDims); !st.ok()) return st;
+    const size_t K = b.latentDim;
+    if (K == 0u || K > kMaxLatentDim || b.stateSize != info.latentDims.cellCount() * kLatentChannels ||
+        b.mean.size() != b.stateSize || b.basis.size() != K * b.stateSize) {
+        return bad("inconsistent sizes");
+    }
+    for (const auto* v : {&b.eigenvalues, &b.zMin, &b.zMax, &b.zStd, &b.dStd}) {
+        if (v->size() != K) return bad("inconsistent sizes of the statistics");
+        if (!isFinite(*v)) return bad("a statistic is not finite");
+    }
+    if (!isFinite(b.mean) || !isFinite(b.basis)) return bad("a value of the basis is not finite");
+    const auto positive = [](float v) { return std::isfinite(v) && v > 0.0f; };
+    if (!positive(info.densityScale) || !positive(info.velocityScale)) return bad("a scale is not finite and positive");
+    if (!std::isfinite(info.clampMargin) || info.clampMargin < 0.0f) return bad("bad clamp margin");
+    if (!std::isfinite(info.transitionDt) || info.transitionDt < 0.0f) return bad("bad transition time");
+    for (size_t k = 0; k < K; ++k) {
+        if (!positive(b.zStd[k])) return bad("zStd is not positive");
+        const float margin = info.clampMargin * (b.zMax[k] - b.zMin[k]);
+        if (b.zMin[k] > b.zMax[k] || !std::isfinite(b.zMin[k] - margin) || !std::isfinite(b.zMax[k] + margin)) {
+            return bad("bad range [zMin, zMax]");
+        }
+    }
+    return Status::success();
+}
+
+Result<uint32_t> latentTransitions(const LatentModelInfo& info, float dt, double& pending) {
+    if (!(info.transitionDt > 0.0f)) return 1u;
+    const double T = info.transitionDt;
+    const double total = std::max(pending + double(dt), 0.0);
+    // The margin absorbs the rounding of dt (two steps of 1/60 make one of 1/30); what it takes in
+    // advance stays in `pending`, so that nothing drifts.
+    const double count = std::floor(total / T + 1e-4);
+    if (count > double(kMaxLatentTransitions)) {
+        return Status::error(StatusCode::InvalidArgument,
+                             "latent step: dt is too large for this model (learned transition: " +
+                                 std::to_string(info.transitionDt) + ")");
+    }
+    pending = total - count * T;
+    return static_cast<uint32_t>(count);
 }
 
 void packLatentState(const FluidState& s, float densityScale, float velocityScale, std::span<float> x) {

@@ -111,8 +111,8 @@ Result<TrainReport> trainPressureModelCpu(const PressureDataset& data, const Pre
 Result<LatentTrainReport> trainLatentModel(const LatentDatasetOptions& dopt, const LatentTrainOptions& topt,
                                            NfsModel& model, const LogFn& log) {
     if (auto st = validateDims(dopt.latentDims); !st.ok()) return st;
-    if (dopt.scenes.empty() || dopt.frames < 4u) {
-        return Status::error(StatusCode::InvalidArgument, "trainLatentModel: need scenes and >= 4 frames");
+    if (dopt.scenes.empty() || dopt.frames < 4u || dopt.stepsPerFrame == 0u) {
+        return Status::error(StatusCode::InvalidArgument, "trainLatentModel: need scenes, >= 4 frames and >= 1 step per frame");
     }
     if (topt.latentDim == 0u || topt.latentDim > kMaxLatentDim) {
         return Status::error(StatusCode::InvalidArgument, "trainLatentModel: latentDim out of range");
@@ -124,6 +124,7 @@ Result<LatentTrainReport> trainLatentModel(const LatentDatasetOptions& dopt, con
     std::vector<float> snaps(size_t(scenes) * frames * S);
     std::vector<LatentControls> controls(size_t(scenes) * frames);
     float maxDensity = 1e-3f, maxVel = 1e-3f;
+    const float stepDt = defaultSimParams(dopt.scenes.front().preset).dt;
     for (uint32_t si = 0; si < scenes; ++si) {
         const SceneParams& sp = dopt.scenes[si];
         const SceneFrame f0 = evaluateScene(sp, d, 0.0f);
@@ -131,6 +132,7 @@ Result<LatentTrainReport> trainLatentModel(const LatentDatasetOptions& dopt, con
         desc.dims = d;
         desc.boundary = f0.boundary;
         desc.params = defaultSimParams(sp.preset);
+        desc.params.dt = stepDt; // one transition = the same time in every scene
         desc.solver = dopt.solver;
         desc.iterations = dopt.solverIterations;
         auto sr = CpuNfsSession::create(desc);
@@ -245,6 +247,7 @@ Result<LatentTrainReport> trainLatentModel(const LatentDatasetOptions& dopt, con
     model.latent.latentDim = K;
     model.latent.densityScale = maxDensity;
     model.latent.velocityScale = maxVel;
+    model.latent.transitionDt = stepDt * float(dopt.stepsPerFrame);
     model.basis = std::move(basis);
     model.stepper = std::move(stepper);
     model.hasLatent = true;

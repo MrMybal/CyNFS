@@ -87,6 +87,7 @@ TEST_CASE("train: latent model (PCA + CyNNL stepper) learns the dynamics and rol
                 r.latentDim, r.pcaReconstructionError, r.rolloutError, r.train.first.total, r.train.last.total);
     CHECK(model.hasLatent);
     CHECK(r.latentDim == 16u);
+    CHECK(model.latent.transitionDt == 0.5f); // 1 step of 0.5 per frame
     CHECK(r.pcaReconstructionError < 0.35);
     CHECK(r.train.last.total < 0.5 * r.train.first.total);
     CHECK(std::isfinite(r.rolloutError));

@@ -51,6 +51,8 @@ struct LatentModelInfo {
     float densityScale = 1.0f;
     float velocityScale = 1.0f;
     float clampMargin = 0.25f;     // z is clamped to [zMin - m (zMax - zMin), zMax + m (zMax - zMin)]
+    float transitionDt = 0.0f;     // simulated time of one stepper transition (stepsPerFrame x dt of the
+                                   // training); 0 = unknown (file of CyNFS 0.1): one transition per step
 };
 
 struct LatentBasis {
@@ -63,6 +65,17 @@ struct LatentBasis {
     std::vector<float> zStd;         // K, stepper input normalisation
     std::vector<float> dStd;         // K, stepper output normalisation (std of z_{t+1} - z_t)
 };
+
+// InvalidArgument when the basis cannot be used: sizes, values that are not finite, zStd <= 0,
+// zMin > zMax, scales or margins out of range.
+[[nodiscard]] Status validateLatent(const LatentModelInfo& info, const LatentBasis& basis);
+
+// Number of learned transitions that a step of `dt` runs. `pending` holds the simulated time that
+// waits for a full transition, from one step to the next: whatever the frame rate, the fluid moves at
+// the speed it was trained at (at a high rate, some steps run no transition and z does not move).
+// InvalidArgument, `pending` unchanged: dt asks for more than kMaxLatentTransitions.
+inline constexpr uint32_t kMaxLatentTransitions = 64u;
+[[nodiscard]] Result<uint32_t> latentTransitions(const LatentModelInfo& info, float dt, double& pending);
 
 // Packs a fluid state living on the latent grid into x (S floats).
 void packLatentState(const FluidState& s, float densityScale, float velocityScale, std::span<float> x);
@@ -82,7 +95,7 @@ void decodeLatentToGrid(const LatentModelInfo& info, const LatentBasis& b, std::
 // Stepper input vector (K + kLatentControlDim floats).
 void latentStepperInput(const LatentBasis& b, std::span<const float> z, const LatentControls& c,
                         std::span<float> in);
-// One step: z <- clamp(z + dStd * stepper(in)); a component whose update is not finite keeps its value
+// One transition: z <- clamp(z + dStd * stepper(in)); a component whose update is not finite keeps its value
 // (as the GPU kernel does). Uses the EMA weights (FP32 CPU reference or
 // FP16-emulated to match the GPU inline path).
 void latentStep(const cynnl::CpuNetwork& stepper, const LatentModelInfo& info, const LatentBasis& b,

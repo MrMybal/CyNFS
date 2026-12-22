@@ -50,6 +50,7 @@ struct CpuNfsSession::Impl {
     std::vector<float> z;
     LatentControls controls{};
     std::vector<float> cellVel;
+    double latentPending = 0.0; // see latentTransitions
 
     void resetState() {
         state.resize(desc.dims);
@@ -60,6 +61,7 @@ struct CpuNfsSession::Impl {
         div.assign(n, 0.0f);
         p.assign(n, 0.0f);
         stats = StepStats{};
+        latentPending = 0.0;
         time = 0.0f;
         frame = 0;
         if (desc.mode == SimMode::NeuralLatentFluid) {
@@ -86,6 +88,9 @@ Result<CpuNfsSession> CpuNfsSession::create(const CpuSessionDesc& desc, const Nf
     }
     if (desc.mode == SimMode::NeuralLatentFluid && (model == nullptr || !model->hasLatent)) {
         return Status::error(StatusCode::InvalidArgument, "CpuNfsSession: the latent mode needs a latent model");
+    }
+    if (model != nullptr) {
+        if (auto st = validateModel(*model); !st.ok()) return st;
     }
     CpuNfsSession s;
     s.impl_ = std::make_unique<Impl>();
@@ -209,7 +214,11 @@ void CpuNfsSession::project() {
 Status CpuNfsSession::step() {
     Impl& m = *impl_;
     if (m.desc.mode == SimMode::NeuralLatentFluid) {
-        latentStep(m.model->stepper, m.model->latent, m.model->basis, m.z, m.controls, m.desc.fp16Emulation);
+        const auto count = latentTransitions(m.model->latent, m.desc.params.dt, m.latentPending);
+        if (!count.ok()) return count.status();
+        for (uint32_t i = 0; i < count.value(); ++i) {
+            latentStep(m.model->stepper, m.model->latent, m.model->basis, m.z, m.controls, m.desc.fp16Emulation);
+        }
         decodeLatentToGrid(m.model->latent, m.model->basis, m.z, m.desc.dims, m.state.density, m.cellVel);
     } else {
         beginStep();

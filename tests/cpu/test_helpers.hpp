@@ -4,6 +4,7 @@
 #pragma once
 
 #include "cynfs/core/cpu_session.hpp"
+#include "cynfs/core/format.hpp"
 #include "cynfs/core/scene.hpp"
 
 #include <cmath>
@@ -42,6 +43,32 @@ inline Result<CpuNfsSession> makeSceneSession(const SceneParams& scene, const Gr
     d.iterations = iterations;
     d.polishIterations = polish;
     return CpuNfsSession::create(d, model);
+}
+
+// A small latent model with an untrained stepper (one transition = 0.5 time unit).
+inline NfsModel makeLatentModel() {
+    NfsModel m{};
+    const uint32_t K = 5;
+    m.latent.latentDims = {4, 4, 4};
+    m.latent.latentDim = K;
+    m.latent.densityScale = 2.0f;
+    m.latent.velocityScale = 3.0f;
+    m.latent.transitionDt = 0.5f;
+    LatentBasis& b = m.basis;
+    b.latentDim = K;
+    b.stateSize = 64u * kLatentChannels;
+    b.mean.resize(b.stateSize);
+    b.basis.resize(size_t(K) * b.stateSize);
+    for (size_t i = 0; i < b.basis.size(); ++i) b.basis[i] = float(i % 17) * 0.01f;
+    for (size_t i = 0; i < b.mean.size(); ++i) b.mean[i] = float(i) * 0.001f;
+    b.eigenvalues.assign(K, 1.0f);
+    b.zMin.assign(K, -1.0f);
+    b.zMax.assign(K, 1.0f);
+    b.zStd.assign(K, 0.5f);
+    b.dStd.assign(K, 0.1f);
+    m.stepper = std::move(cynnl::CpuNetwork::create(makeLatentStepperConfig(K, 16, 3)).value());
+    m.hasLatent = true;
+    return m;
 }
 
 inline bool allFinite(const std::vector<float>& v) {
