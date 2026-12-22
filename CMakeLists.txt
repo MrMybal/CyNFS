@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.23)
 
 project(CyNFS
     VERSION 0.1.0
-    DESCRIPTION "Cy Neural Fluid Simulation - real-time neural 3D Eulerian fluid simulation built on CyNNL 0.4.0 (C++20 + Slang + Vulkan 1.3/1.4)"
+    DESCRIPTION "Cy Neural Fluid Simulation - real-time neural 3D Eulerian fluid simulation built on CyNNL 0.4 (C++20 + Slang + Vulkan 1.3/1.4)"
     LANGUAGES C CXX
 )
 
@@ -29,8 +29,27 @@ endif()
 
 include(GNUInstallDirs)
 
-# Include by path so CyNNL's own CMAKE_MODULE_PATH lookups are never shadowed.
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ImportCyNNL.cmake")
+# ---------------------------------------------------------------------------
+# CyNNL >= 0.4.2 (cynnl::core, cynnl::vk, cynnl_add_slang_shader()) and doctest for the tests, through
+# the import that CyNNL shares with the libraries built on it: several of them fit in one build.
+#   - Default: sources of ${CYNNL_DIR} (sibling checkout ../CyNNL).
+#   - CYNFS_USE_INSTALLED_CYNNL=ON: installed package.
+# ---------------------------------------------------------------------------
+option(CYNFS_USE_INSTALLED_CYNNL "Use an installed CyNNL package (find_package) instead of its sources" OFF)
+set(CYNNL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../CyNNL" CACHE PATH "Path to the CyNNL source tree")
+
+if(CYNFS_USE_INSTALLED_CYNNL)
+    find_package(CyNNL 0.4.2 CONFIG REQUIRED)
+elseif(NOT COMMAND cynnl_import)
+    get_filename_component(_cynfs_cynnl_dir "${CYNNL_DIR}" ABSOLUTE)
+    if(NOT EXISTS "${_cynfs_cynnl_dir}/cmake/ImportCyNNL.cmake")
+        message(FATAL_ERROR
+            "CyNFS: CyNNL >= 0.4.2 not found at '${_cynfs_cynnl_dir}'. "
+            "Pass -DCYNNL_DIR=/path/to/CyNNL or -DCYNFS_USE_INSTALLED_CYNNL=ON.")
+    endif()
+    include("${_cynfs_cynnl_dir}/cmake/ImportCyNNL.cmake")
+endif()
+cynnl_import(FOR CyNFS VERSION 0.4.2 VULKAN ${CYNFS_ENABLE_VULKAN} DOCTEST ${CYNFS_BUILD_TESTS})
 
 # ---------------------------------------------------------------------------
 # Warning flags helper (PRIVATE so nothing leaks to consumers)
