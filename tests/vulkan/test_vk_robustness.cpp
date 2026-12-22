@@ -61,6 +61,26 @@ TEST_CASE("vulkan B1: non-finite host values are refused, and the previous ones 
     CHECK(isFinite(st));
 }
 
+TEST_CASE("vulkan: a wind tunnel always starts with the inflow speed") {
+    // The initial speed was filled twice (0, then the inflow) without a barrier in between: now and
+    // then the 0 won, and the tunnel started without wind.
+    CYNFS_REQUIRE_GPU();
+    SceneParams sc{};
+    sc.preset = ScenePreset::MovingObstacle;
+    auto gr = makeVkSceneSession(*host, sc, {20, 16, 12}, PressureSolver::Jacobi, 20);
+    REQUIRE(gr.ok());
+    vk::VkNfsSession& s = gr.value();
+    FluidState first, again;
+    int different = 0;
+    for (int run = 0; run < 60; ++run) {
+        REQUIRE(runVkScene(*host, s, sc, 7).ok());
+        REQUIRE(s.downloadState(host->queue(), host->commandPool(), run == 0 ? first : again).ok());
+        if (run > 0 && !sameState(first, again)) ++different;
+        s.reset();
+    }
+    CHECK(different == 0);
+}
+
 TEST_CASE("vulkan B1: reset() restarts the simulation from the state of create()") {
     CYNFS_REQUIRE_GPU();
     const GridDims d{20, 16, 12};

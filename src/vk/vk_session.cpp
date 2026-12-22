@@ -153,11 +153,12 @@ struct VkNfsSession::Impl {
     void recordInit(VkCommandBuffer cmd) {
         if (!pendingInit) return;
         ctx.barrierAllComputeTransfer(cmd);
+        // One fill per buffer: two would need a barrier in between.
+        const float u0 = desc.boundary.faces[0] == BoundaryType::Inflow ? desc.boundary.inflowVelocity.x : 0.0f;
         for (uint32_t s = 0; s < 2; ++s) {
-            for (uint32_t fi = 0; fi < 5; ++fi) fillFloat(cmd, fields[s][fi], 0.0f);
-        }
-        if (desc.boundary.faces[0] == BoundaryType::Inflow) {
-            fillFloat(cmd, fields[cur][kFieldU], desc.boundary.inflowVelocity.x);
+            for (uint32_t fi = 0; fi < 5; ++fi) {
+                fillFloat(cmd, fields[s][fi], s == cur && fi == kFieldU ? u0 : 0.0f);
+            }
         }
         fillFloat(cmd, p[0], 0.0f);
         fillFloat(cmd, p[1], 0.0f);
