@@ -42,6 +42,11 @@ TEST_CASE("vulkan B1: non-finite host values are refused, and the previous ones 
     DomainBoundary bnd{};
     bnd.inflowVelocity.x = kNaN;
     CHECK(refused(s.setBoundary(bnd)));
+    CHECK(refused(s.setSources(std::vector<SourceDesc>(kMaxSources + 1u)))); // B4: used to be cut to 8
+    CHECK(refused(s.setObstacles(std::vector<ObstacleDesc>(kMaxObstacles + 1u))));
+    CHECK(vk::makeGpuScene(d, bnd, SimParams{}, 0u, std::vector<ObstacleDesc>(kMaxObstacles + 1u), {}, false)
+              .status()
+              .code == StatusCode::InvalidArgument);
     LatentControls ctl{};
     ctl.windX = kNaN;
     CHECK(refused(s.setLatentControls(ctl)));

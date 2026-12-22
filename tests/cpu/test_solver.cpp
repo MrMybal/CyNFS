@@ -181,7 +181,7 @@ TEST_CASE("solver: B2: a session keeps its speeds when a plate moves in a closed
     auto sr = makeSceneSession(sc, room.dims, PressureSolver::Pcg);
     REQUIRE(sr.ok());
     CpuNfsSession& s = sr.value();
-    s.setUserObstacleMask(room.mask);
+    REQUIRE(s.setUserObstacleMask(room.mask).ok());
     for (int i = 0; i < 10; ++i) {
         SceneFrame f = evaluateScene(sc, room.dims, s.time());
         f.obstacles.assign(1, room.plate);

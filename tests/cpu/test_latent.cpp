@@ -121,6 +121,19 @@ TEST_CASE("latent: B3: reset() also forgets the time that waits for a transition
     CHECK(run() == first);
 }
 
+TEST_CASE("latent: B4: a code that is too short is refused") {
+    const NfsModel m = makeLatentModel();
+    CpuSessionDesc d{};
+    d.dims = {8, 8, 8};
+    d.mode = SimMode::NeuralLatentFluid;
+    auto sr = CpuNfsSession::create(d, &m);
+    REQUIRE(sr.ok());
+    CHECK(sr.value().setLatent(std::vector<float>(4, 0.25f)).code == StatusCode::InvalidArgument);
+    CHECK(sr.value().latent()[0] != 0.25f);
+    CHECK(sr.value().setLatent(std::vector<float>(5, 0.25f)).ok());
+    CHECK(sr.value().latent()[4] == 0.25f);
+}
+
 TEST_CASE("latent: B3: a model with unusable statistics is refused everywhere") {
     struct Case {
         const char* name;

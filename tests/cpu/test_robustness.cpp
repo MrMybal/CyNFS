@@ -183,6 +183,53 @@ TEST_CASE("A1: the statistics do not hide a cell that is not finite") {
     }
 }
 
+TEST_CASE("B4: what a session cannot use is refused, not dropped") {
+    const SceneParams sc = plume();
+    const GridDims d{8, 8, 8};
+    auto sr = makeSceneSession(sc, d, PressureSolver::Jacobi, 20);
+    REQUIRE(sr.ok());
+    CpuNfsSession& s = sr.value();
+    const auto refused = [](const Status& st) { return st.code == StatusCode::InvalidArgument; };
+    const auto solidCells = [&] {
+        size_t n = 0;
+        for (uint32_t id : s.obstacles().solidId) n += id != 0u;
+        return n;
+    };
+    // Mask: one value per cell. A small one used to be ignored, and the GPU session refused it.
+    std::vector<uint8_t> mask(d.cellCount(), 0u);
+    mask[0] = mask[100] = 1u;
+    REQUIRE(s.setUserObstacleMask(mask).ok());
+    CHECK(refused(s.setUserObstacleMask(std::vector<uint8_t>(100, 1u))));
+    REQUIRE(s.step().ok());
+    CHECK(solidCells() == 2u); // the previous mask
+    REQUIRE(s.setUserObstacleMask({}).ok());
+    REQUIRE(s.step().ok());
+    CHECK(solidCells() == 0u);
+    // Sources and obstacles: the ninth one used to disappear.
+    std::vector<SourceDesc> sources(kMaxSources + 1u);
+    CHECK(refused(s.setSources(sources)));
+    sources.pop_back();
+    CHECK(s.setSources(sources).ok());
+    std::vector<ObstacleDesc> obstacles(kMaxObstacles + 1u);
+    CHECK(refused(s.setObstacles(obstacles)));
+    obstacles.pop_back();
+    CHECK(s.setObstacles(obstacles).ok());
+    obstacles[3].shape = 3u;
+    CHECK(refused(s.setObstacles(obstacles)));
+    CHECK(refused(s.setLatent(std::vector<float>(4)))); // not a latent session
+
+    // The functions below the session.
+    ObstacleField obs;
+    CHECK(refused(buildObstacleField(d, std::vector<ObstacleDesc>(kMaxObstacles + 1u), {}, obs)));
+    CHECK(refused(buildObstacleField(d, {}, std::vector<uint8_t>(5, 1u), obs)));
+    CHECK(obs.solidId == std::vector<uint32_t>(d.cellCount(), 0u));
+    FluidState state;
+    state.resize(d);
+    std::vector<float> vort;
+    CHECK(refused(applySourcesAndForces(state, obs, std::vector<SourceDesc>(kMaxSources + 1u), SimParams{}, vort)));
+    CHECK(maxAbs(state.density) == 0.0f);
+}
+
 TEST_CASE("B1: reset() gives back the state of create(), whatever the fields hold") {
     for (ScenePreset preset : {ScenePreset::PlumeAroundObstacle, ScenePreset::MovingObstacle}) {
         SceneParams sc{};

@@ -142,7 +142,8 @@ struct SimParams {
 };
 
 // Checks of the values a host gives to a session (CPU and GPU): InvalidArgument when a float that
-// would be read is NaN or infinite. The setters of the sessions call them and keep the previous
+// would be read is NaN or infinite, when there are more than kMaxSources / kMaxObstacles entries
+// (disabled ones included) or when the shape of an obstacle is unknown. The setters of the sessions call them and keep the previous
 // value when one is refused.
 [[nodiscard]] Status validateSources(std::span<const SourceDesc> sources); // disabled sources are not read
 [[nodiscard]] Status validateObstacles(std::span<const ObstacleDesc> obstacles);

@@ -43,8 +43,10 @@ struct ObstacleField {
 };
 
 // Rasterises the analytic obstacles (and an optional host mask, non-zero = solid) into `out`.
-void buildObstacleField(const GridDims& dims, std::span<const ObstacleDesc> obstacles,
-                        std::span<const uint8_t> userMask, ObstacleField& out);
+// InvalidArgument when an input cannot be used (validateObstacles, mask smaller than the grid); `out`
+// is then filled without what was refused.
+Status buildObstacleField(const GridDims& dims, std::span<const ObstacleDesc> obstacles,
+                          std::span<const uint8_t> userMask, ObstacleField& out);
 [[nodiscard]] bool pointInObstacle(const ObstacleDesc& o, float px, float py, float pz) noexcept;
 // Rigid velocity of solid cell id (0 for kUserSolidId / fluid).
 [[nodiscard]] Float3 solidVelocity(const ObstacleField& field, uint32_t id) noexcept;

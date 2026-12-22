@@ -63,8 +63,9 @@ static_assert(sizeof(GpuStepStats) == 16, "GpuStepStats: 4 words");
 [[nodiscard]] GpuGrid makeGpuGrid(const GridDims& dims, const DomainBoundary& boundary, const SimParams& params,
                                   uint32_t levels, uint32_t obstacleCount, uint32_t sourceCount, bool userMask);
 
-[[nodiscard]] GpuScene makeGpuScene(const GridDims& dims, const DomainBoundary& boundary, const SimParams& params,
-                                    uint32_t levels, std::span<const ObstacleDesc> obstacles,
-                                    std::span<const SourceDesc> sources, bool userMask);
+// InvalidArgument when the scene does not fit (validateObstacles, validateSources).
+[[nodiscard]] Result<GpuScene> makeGpuScene(const GridDims& dims, const DomainBoundary& boundary, const SimParams& params,
+                                            uint32_t levels, std::span<const ObstacleDesc> obstacles,
+                                            std::span<const SourceDesc> sources, bool userMask);
 
 } // namespace cynfs::vk

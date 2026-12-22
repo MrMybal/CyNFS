@@ -118,7 +118,9 @@ Result<TrainReport> trainPressureModelGpu(const PressureDataset& data, const Pre
         const PressureSample& s = data.samples[i];
         const PreparedSample ps = prepareSample(s, L, K);
         GpuSample& g = samples[i];
-        g.scene = vk::makeGpuScene(dims, s.boundary, SimParams{}, L, {}, {}, false);
+        const auto scene = vk::makeGpuScene(dims, s.boundary, SimParams{}, L, {}, {}, false);
+        if (!scene.ok()) return scene.status();
+        g.scene = scene.value();
         std::vector<uint32_t> packed(N);
         for (uint32_t c = 0; c < N; ++c) {
             const CellStencil st = ps.poisson.stencils[c];

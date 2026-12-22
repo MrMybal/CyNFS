@@ -172,13 +172,15 @@ struct VkNfsSession::Impl {
         pendingLatentInit = false;
     }
 
-    void recordScene(VkCommandBuffer cmd) {
+    Status recordScene(VkCommandBuffer cmd) {
         const uint32_t lv = (desc.mode == SimMode::NeuralPressureProjection) ? levels : 0u;
-        const GpuScene sc = makeGpuScene(dims, desc.boundary, desc.params, lv, obstacles, sources, userMaskSet);
+        const auto sc = makeGpuScene(dims, desc.boundary, desc.params, lv, obstacles, sources, userMaskSet);
+        if (!sc.ok()) return sc.status();
         ctx.barrierAllComputeTransfer(cmd);
-        ctx.table().vkCmdUpdateBuffer(cmd, scene.handle(), 0, kSceneBytes, &sc);
+        ctx.table().vkCmdUpdateBuffer(cmd, scene.handle(), 0, kSceneBytes, &sc.value());
         ctx.table().vkCmdFillBuffer(cmd, stats.handle(), 0, VK_WHOLE_SIZE, 0u);
         ctx.barrierTransferToCompute(cmd);
+        return Status::success();
     }
 
     Status recordJacobi(VkCommandBuffer cmd, uint32_t iterations) {
@@ -591,7 +593,7 @@ Status VkNfsSession::uploadUserObstacleMask(VkQueue queue, VkCommandPool pool, s
 Status VkNfsSession::recordBeginStep(VkCommandBuffer cmd) {
     Impl& m = *impl_;
     m.recordInit(cmd);
-    m.recordScene(cmd);
+    if (auto st = m.recordScene(cmd); !st.ok()) return st;
     const auto n = m.cellCount;
     if (auto st = m.run(cmd, m.k.obstacles, {m.grid(), m.obstacleSlice(), m.userMask.slice(), m.solid.slice()}, nullptr, 0, n);
         !st.ok()) {
@@ -832,7 +834,7 @@ Status VkNfsSession::recordLatentStep(VkCommandBuffer cmd) {
     const auto transitions = latentTransitions(m.latentInfo, m.desc.params.dt, m.latentPending);
     if (!transitions.ok()) return transitions.status();
     m.recordInit(cmd);
-    m.recordScene(cmd);
+    if (auto st = m.recordScene(cmd); !st.ok()) return st;
     struct {
         uint32_t latentDim, networkId;
         float clampMargin, pad0;
@@ -1004,7 +1006,6 @@ Status VkNfsSession::readStats(VkQueue queue, VkCommandPool pool, StepStats& out
     obs.solidId.resize(m.cellCount);
     for (uint32_t c = 0; c < m.cellCount; ++c) obs.solidId[c] = std::bit_cast<uint32_t>(ids[c]);
     obs.obstacles = m.obstacles;
-    if (obs.obstacles.size() > kMaxObstacles) obs.obstacles.resize(kMaxObstacles);
     out.before = divergenceStats(d0, obs);
     out.after = divergenceStats(d1, obs);
     out.divergenceScale = raw.maxDivergenceBefore;

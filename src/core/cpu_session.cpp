@@ -102,7 +102,7 @@ Result<CpuNfsSession> CpuNfsSession::create(const CpuSessionDesc& desc, const Nf
     m.tilde.resize(desc.dims);
     m.scratch.assign(desc.dims.cellCount(), 0.0f);
     m.resetState();
-    buildObstacleField(desc.dims, {}, {}, m.obstacles);
+    if (auto st = buildObstacleField(desc.dims, {}, {}, m.obstacles); !st.ok()) return st;
     buildPoissonSystem(desc.dims, m.obstacles, desc.boundary.openMask(), m.poisson);
     return s;
 }
@@ -119,8 +119,12 @@ Status CpuNfsSession::setObstacles(std::span<const ObstacleDesc> obstacles) {
     impl_->obstacleDescs.assign(obstacles.begin(), obstacles.end());
     return Status::success();
 }
-void CpuNfsSession::setUserObstacleMask(std::span<const uint8_t> mask) {
+Status CpuNfsSession::setUserObstacleMask(std::span<const uint8_t> mask) {
+    if (!mask.empty() && mask.size() < impl_->desc.dims.cellCount()) {
+        return Status::error(StatusCode::InvalidArgument, "setUserObstacleMask: mask smaller than the grid");
+    }
     impl_->userMask.assign(mask.begin(), mask.end());
+    return Status::success();
 }
 Status CpuNfsSession::setBoundary(const DomainBoundary& boundary) {
     if (auto st = validateBoundary(boundary); !st.ok()) return st;
@@ -150,9 +154,10 @@ Status CpuNfsSession::setSolver(PressureSolver solver, uint32_t iterations, uint
 
 void CpuNfsSession::beginStep() {
     Impl& m = *impl_;
-    buildObstacleField(m.desc.dims, m.obstacleDescs, m.userMask, m.obstacles);
+    // No error possible here: the setters checked the scene.
+    (void)buildObstacleField(m.desc.dims, m.obstacleDescs, m.userMask, m.obstacles);
     buildPoissonSystem(m.desc.dims, m.obstacles, m.desc.boundary.openMask(), m.poisson);
-    applySourcesAndForces(m.state, m.obstacles, m.sources, m.desc.params, m.vort);
+    (void)applySourcesAndForces(m.state, m.obstacles, m.sources, m.desc.params, m.vort);
 }
 
 void CpuNfsSession::advect() {
@@ -263,8 +268,9 @@ uint64_t CpuNfsSession::frame() const noexcept { return impl_->frame; }
 const CpuSessionDesc& CpuNfsSession::desc() const noexcept { return impl_->desc; }
 std::span<const float> CpuNfsSession::latent() const noexcept { return impl_->z; }
 Status CpuNfsSession::setLatent(std::span<const float> z) {
-    if (!isFinite(z)) return Status::error(StatusCode::InvalidArgument, "setLatent: non-finite value");
-    const size_t n = std::min(z.size(), impl_->z.size());
+    const size_t n = impl_->z.size();
+    if (n == 0u || z.size() < n) return Status::error(StatusCode::InvalidArgument, "setLatent: bad size");
+    if (!isFinite(z.first(n))) return Status::error(StatusCode::InvalidArgument, "setLatent: non-finite value");
     std::copy(z.begin(), z.begin() + static_cast<std::ptrdiff_t>(n), impl_->z.begin());
     return Status::success();
 }

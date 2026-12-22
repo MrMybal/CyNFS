@@ -74,13 +74,17 @@ bool pointInObstacle(const ObstacleDesc& o, float px, float py, float pz) noexce
     return false;
 }
 
-void buildObstacleField(const GridDims& dims, std::span<const ObstacleDesc> obstacles,
-                        std::span<const uint8_t> userMask, ObstacleField& out) {
+Status buildObstacleField(const GridDims& dims, std::span<const ObstacleDesc> obstacles,
+                          std::span<const uint8_t> userMask, ObstacleField& out) {
     out.dims = dims;
     out.solidId.assign(dims.cellCount(), 0u);
-    const size_t count = std::min<size_t>(obstacles.size(), kMaxObstacles);
+    Status st = validateObstacles(obstacles);
+    const size_t count = st.ok() ? obstacles.size() : 0u;
     out.obstacles.assign(obstacles.begin(), obstacles.begin() + static_cast<std::ptrdiff_t>(count));
-    const bool hasUser = userMask.size() >= dims.cellCount();
+    const bool hasUser = !userMask.empty() && userMask.size() >= dims.cellCount();
+    if (st.ok() && !userMask.empty() && !hasUser) {
+        st = Status::error(StatusCode::InvalidArgument, "obstacle mask smaller than the grid");
+    }
     forSlices(dims.nz, [&](uint32_t z) {
         for (uint32_t y = 0; y < dims.ny; ++y) {
             for (uint32_t x = 0; x < dims.nx; ++x) {
@@ -101,6 +105,7 @@ void buildObstacleField(const GridDims& dims, std::span<const ObstacleDesc> obst
             }
         }
     });
+    return st;
 }
 
 Float3 solidVelocity(const ObstacleField& field, uint32_t id) noexcept {

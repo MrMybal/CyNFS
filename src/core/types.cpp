@@ -34,6 +34,10 @@ Status validateDims(const GridDims& d) {
 }
 
 Status validateSources(std::span<const SourceDesc> sources) {
+    if (sources.size() > kMaxSources) {
+        return Status::error(StatusCode::InvalidArgument, std::to_string(sources.size()) + " sources, at most " +
+                                                              std::to_string(kMaxSources));
+    }
     for (size_t i = 0; i < sources.size(); ++i) {
         const SourceDesc& s = sources[i];
         if (s.enabled != 0u && !finite({s.centerX, s.centerY, s.centerZ, s.radius, s.density, s.temperature, s.velX,
@@ -45,8 +49,15 @@ Status validateSources(std::span<const SourceDesc> sources) {
 }
 
 Status validateObstacles(std::span<const ObstacleDesc> obstacles) {
+    if (obstacles.size() > kMaxObstacles) {
+        return Status::error(StatusCode::InvalidArgument, std::to_string(obstacles.size()) + " obstacles, at most " +
+                                                              std::to_string(kMaxObstacles));
+    }
     for (size_t i = 0; i < obstacles.size(); ++i) {
         const ObstacleDesc& o = obstacles[i];
+        if (o.shape > static_cast<uint32_t>(ObstacleShape::Box)) {
+            return Status::error(StatusCode::InvalidArgument, "obstacle " + std::to_string(i) + " has an unknown shape");
+        }
         if (!finite({o.centerX, o.centerY, o.centerZ, o.sizeX, o.sizeY, o.sizeZ, o.velX, o.velY, o.velZ})) {
             return Status::error(StatusCode::InvalidArgument, "obstacle " + std::to_string(i) + " has a non-finite value");
         }

@@ -46,11 +46,14 @@ GpuGrid makeGpuGrid(const GridDims& dims, const DomainBoundary& boundary, const 
     return g;
 }
 
-GpuScene makeGpuScene(const GridDims& dims, const DomainBoundary& boundary, const SimParams& params, uint32_t levels,
-                      std::span<const ObstacleDesc> obstacles, std::span<const SourceDesc> sources, bool userMask) {
+Result<GpuScene> makeGpuScene(const GridDims& dims, const DomainBoundary& boundary, const SimParams& params,
+                              uint32_t levels, std::span<const ObstacleDesc> obstacles,
+                              std::span<const SourceDesc> sources, bool userMask) {
+    if (auto st = validateObstacles(obstacles); !st.ok()) return st;
+    if (auto st = validateSources(sources); !st.ok()) return st;
     GpuScene s{};
-    const uint32_t no = static_cast<uint32_t>(std::min<size_t>(obstacles.size(), kMaxObstacles));
-    const uint32_t ns = static_cast<uint32_t>(std::min<size_t>(sources.size(), kMaxSources));
+    const uint32_t no = static_cast<uint32_t>(obstacles.size());
+    const uint32_t ns = static_cast<uint32_t>(sources.size());
     s.grid = makeGpuGrid(dims, boundary, params, levels, no, ns, userMask);
     std::copy_n(obstacles.begin(), no, s.obstacles.begin());
     std::copy_n(sources.begin(), ns, s.sources.begin());

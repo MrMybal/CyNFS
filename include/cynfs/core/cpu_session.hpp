@@ -74,7 +74,7 @@ public:
     // nothing: the session keeps the previous one.
     Status setSources(std::span<const SourceDesc> sources);
     Status setObstacles(std::span<const ObstacleDesc> obstacles);
-    void setUserObstacleMask(std::span<const uint8_t> mask); // empty = none; non-zero = solid
+    Status setUserObstacleMask(std::span<const uint8_t> mask); // one value per cell, non-zero = solid; empty = none
     Status setBoundary(const DomainBoundary& boundary);
     Status setParams(const SimParams& params);
     [[nodiscard]] Status setSolver(PressureSolver solver, uint32_t iterations, uint32_t polishIterations);
@@ -115,7 +115,7 @@ public:
 
     // Mode 2
     [[nodiscard]] std::span<const float> latent() const noexcept;
-    Status setLatent(std::span<const float> z); // InvalidArgument if not finite
+    Status setLatent(std::span<const float> z); // InvalidArgument if too short or not finite
     [[nodiscard]] std::span<const float> cellVelocity() const noexcept; // mode 2 output (3 per cell)
 
 private:
@@ -127,7 +127,8 @@ private:
 void advectState(const FluidState& src, FluidState& dst, const SimParams& params, FluidState& scratchHat,
                  FluidState& scratchTilde);
 // Sources (scalars + face velocities) and body forces (buoyancy, vorticity confinement).
-void applySourcesAndForces(FluidState& s, const ObstacleField& obstacles, std::span<const SourceDesc> sources,
-                           const SimParams& params, std::vector<float>& vorticityScratch);
+// InvalidArgument, `s` unchanged, when the sources cannot be used (validateSources).
+Status applySourcesAndForces(FluidState& s, const ObstacleField& obstacles, std::span<const SourceDesc> sources,
+                             const SimParams& params, std::vector<float>& vorticityScratch);
 
 } // namespace cynfs

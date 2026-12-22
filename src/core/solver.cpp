@@ -125,10 +125,11 @@ void advectState(const FluidState& src, FluidState& dst, const SimParams& prm, F
                  prm);
 }
 
-void applySourcesAndForces(FluidState& s, const ObstacleField& obs, std::span<const SourceDesc> sources,
-                           const SimParams& prm, std::vector<float>& vort) {
+Status applySourcesAndForces(FluidState& s, const ObstacleField& obs, std::span<const SourceDesc> sources,
+                             const SimParams& prm, std::vector<float>& vort) {
+    if (auto st = validateSources(sources); !st.ok()) return st;
     const GridDims& d = s.dims;
-    const size_t nSrc = std::min<size_t>(sources.size(), kMaxSources);
+    const size_t nSrc = sources.size();
     const bool confine = prm.vorticityEpsilon > 0.0f;
     // 1. Vorticity of the incoming velocity (before any change), as the GPU does.
     if (confine) {
@@ -201,6 +202,7 @@ void applySourcesAndForces(FluidState& s, const ObstacleField& obs, std::span<co
     faces(0, s.u);
     faces(1, s.v);
     faces(2, s.w);
+    return Status::success();
 }
 
 } // namespace cynfs
