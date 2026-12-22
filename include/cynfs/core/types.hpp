@@ -141,6 +141,15 @@ struct SimParams {
     float jacobiOmega = 0.8f;         // damped Jacobi weight (polish and baseline Jacobi)
 };
 
+// Checks of the values a host gives to a session (CPU and GPU): InvalidArgument when a float that
+// would be read is NaN or infinite. The setters of the sessions call them and keep the previous
+// value when one is refused.
+[[nodiscard]] Status validateSources(std::span<const SourceDesc> sources); // disabled sources are not read
+[[nodiscard]] Status validateObstacles(std::span<const ObstacleDesc> obstacles);
+[[nodiscard]] Status validateBoundary(const DomainBoundary& boundary);
+// Also refuses a dissipation whose decay factor 1 / (1 + dt * k) is not finite and positive.
+[[nodiscard]] Status validateParams(const SimParams& params);
+
 // Pressure projection methods.
 enum class PressureSolver : uint32_t {
     Jacobi = 0,           // damped Jacobi, `iterations` sweeps from p = 0

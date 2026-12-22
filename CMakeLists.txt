@@ -152,6 +152,7 @@ if(CYNFS_BUILD_TESTS)
         tests/cpu/test_integration.cpp
         tests/cpu/test_loss_grad.cpp
         tests/cpu/test_pyramid.cpp
+        tests/cpu/test_robustness.cpp
         tests/cpu/test_stability.cpp
         tests/cpu/test_train.cpp
     )

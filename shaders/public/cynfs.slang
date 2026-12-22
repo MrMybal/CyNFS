@@ -94,12 +94,16 @@ public uint3 cynfsUnflatten(uint i, uint3 size) {
 // ---------------------------------------------------------------------------------------------
 float cynfsLerp(float a, float b, float t) { return a + (b - a) * t; }
 
+// Grid coordinate clamped to [0, size - 1], 0 for NaN (cynfs::clampGridCoord). The indices are
+// bounded again as integers: without shaderSignedZeroInfNanPreserve a driver may ignore NaN.
+float cynfsClampGridCoord(float g, uint size) { return g > 0.0 ? min(g, float(size - 1u)) : 0.0; }
+
 public float cynfsTrilinear(RWStructuredBuffer<float> a, uint base, uint3 size, float3 g, uint stride = 1u,
                             uint channel = 0u) {
-    float gx = clamp(g.x, 0.0, float(size.x - 1u));
-    float gy = clamp(g.y, 0.0, float(size.y - 1u));
-    float gz = clamp(g.z, 0.0, float(size.z - 1u));
-    uint x0 = uint(gx), y0 = uint(gy), z0 = uint(gz);
+    float gx = cynfsClampGridCoord(g.x, size.x);
+    float gy = cynfsClampGridCoord(g.y, size.y);
+    float gz = cynfsClampGridCoord(g.z, size.z);
+    uint x0 = min(uint(gx), size.x - 1u), y0 = min(uint(gy), size.y - 1u), z0 = min(uint(gz), size.z - 1u);
     uint x1 = min(x0 + 1u, size.x - 1u), y1 = min(y0 + 1u, size.y - 1u), z1 = min(z0 + 1u, size.z - 1u);
     float tx = gx - float(x0), ty = gy - float(y0), tz = gz - float(z0);
     uint sxy = size.x * size.y;
@@ -120,10 +124,10 @@ public float cynfsTrilinear(RWStructuredBuffer<float> a, uint base, uint3 size, 
 
 // Min / max of the 8 samples cynfsTrilinear reads (MacCormack limiter).
 public float2 cynfsCornerMinMax(RWStructuredBuffer<float> a, uint3 size, float3 g) {
-    float gx = clamp(g.x, 0.0, float(size.x - 1u));
-    float gy = clamp(g.y, 0.0, float(size.y - 1u));
-    float gz = clamp(g.z, 0.0, float(size.z - 1u));
-    uint x0 = uint(gx), y0 = uint(gy), z0 = uint(gz);
+    float gx = cynfsClampGridCoord(g.x, size.x);
+    float gy = cynfsClampGridCoord(g.y, size.y);
+    float gz = cynfsClampGridCoord(g.z, size.z);
+    uint x0 = min(uint(gx), size.x - 1u), y0 = min(uint(gy), size.y - 1u), z0 = min(uint(gz), size.z - 1u);
     uint x1 = min(x0 + 1u, size.x - 1u), y1 = min(y0 + 1u, size.y - 1u), z1 = min(z0 + 1u, size.z - 1u);
     float mn = 3.0e38, mx = -3.0e38;
     [ForceUnroll]

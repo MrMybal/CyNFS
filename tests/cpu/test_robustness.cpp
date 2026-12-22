@@ -1,0 +1,150 @@
+// Copyright (c) 2026 CyNFS Contributors
+// SPDX-License-Identifier: MIT
+//
+// Values a host should not give (NaN, infinity...) and the way back to a sound state.
+
+#include "test_helpers.hpp"
+
+#include "cynfs/core/slices.hpp"
+
+#include <doctest/doctest.h>
+
+#include <functional>
+#include <limits>
+
+using namespace cynfs;
+using namespace cynfs_test;
+
+namespace {
+
+constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+constexpr float kInf = std::numeric_limits<float>::infinity();
+
+SceneParams plume() {
+    SceneParams sc{};
+    sc.preset = ScenePreset::PlumeAroundObstacle;
+    return sc;
+}
+
+bool sameState(const FluidState& a, const FluidState& b) {
+    return a.u == b.u && a.v == b.v && a.w == b.w && a.density == b.density && a.temperature == b.temperature;
+}
+
+} // namespace
+
+TEST_CASE("B1: a NaN source for one frame is refused and does not reach the fields") {
+    // It used to give an undefined index in the trilinear sampling, then NaN in every cell.
+    const SceneParams sc = plume();
+    auto sr = makeSceneSession(sc, {16, 16, 16}, PressureSolver::Jacobi, 20);
+    auto ref = makeSceneSession(sc, {16, 16, 16}, PressureSolver::Jacobi, 20);
+    REQUIRE(sr.ok());
+    REQUIRE(ref.ok());
+    CpuNfsSession& s = sr.value();
+    REQUIRE(runScene(s, sc, 5).ok());
+    std::vector<SourceDesc> bad = evaluateScene(sc, s.state().dims, 0.0f).sources;
+    bad[0].velX = kNaN;
+    CHECK(s.setSources(bad).code == StatusCode::InvalidArgument);
+    REQUIRE(s.step().ok()); // with the previous sources
+    CHECK(isFinite(s.state()));
+    REQUIRE(runScene(s, sc, 4).ok());
+    // Same result as a session that never saw the bad value.
+    REQUIRE(runScene(ref.value(), sc, 5).ok());
+    REQUIRE(ref.value().step().ok());
+    REQUIRE(runScene(ref.value(), sc, 4).ok());
+    CHECK(sameState(s.state(), ref.value().state()));
+}
+
+TEST_CASE("B1: every host value of a session is checked, and the previous one is kept") {
+    CpuSessionDesc d{};
+    d.dims = {8, 8, 8};
+    auto sr = CpuNfsSession::create(d);
+    REQUIRE(sr.ok());
+    CpuNfsSession& s = sr.value();
+    const auto refused = [](const Status& st) { return st.code == StatusCode::InvalidArgument; };
+    for (float bad : {kNaN, kInf, -kInf}) {
+        for (float SourceDesc::* f : {&SourceDesc::centerX, &SourceDesc::centerY, &SourceDesc::centerZ, &SourceDesc::radius,
+                                      &SourceDesc::density, &SourceDesc::temperature, &SourceDesc::velX, &SourceDesc::velY,
+                                      &SourceDesc::velZ}) {
+            SourceDesc v[2];
+            v[1].*f = bad;
+            CHECK(refused(s.setSources(v)));
+            v[1].enabled = 0u; // a disabled source is not read
+            CHECK(s.setSources(v).ok());
+        }
+        for (float ObstacleDesc::* f : {&ObstacleDesc::centerX, &ObstacleDesc::centerY, &ObstacleDesc::centerZ,
+                                        &ObstacleDesc::sizeX, &ObstacleDesc::sizeY, &ObstacleDesc::sizeZ,
+                                        &ObstacleDesc::velX, &ObstacleDesc::velY, &ObstacleDesc::velZ}) {
+            ObstacleDesc v[2];
+            v[1].*f = bad;
+            CHECK(refused(s.setObstacles(v)));
+        }
+        for (float SimParams::* f : {&SimParams::dt, &SimParams::buoyancyDensity, &SimParams::buoyancyTemperature,
+                                     &SimParams::ambientTemperature, &SimParams::vorticityEpsilon,
+                                     &SimParams::densityDissipation, &SimParams::temperatureDissipation,
+                                     &SimParams::velocityDissipation, &SimParams::jacobiOmega}) {
+            SimParams v{};
+            v.*f = bad;
+            CHECK(refused(s.setParams(v)));
+            CpuSessionDesc c = d;
+            c.params = v;
+            CHECK(refused(CpuNfsSession::create(c).status()));
+        }
+        for (float Float3::* f : {&Float3::x, &Float3::y, &Float3::z}) {
+            DomainBoundary v{};
+            v.inflowVelocity.*f = bad;
+            CHECK(refused(s.setBoundary(v)));
+            CpuSessionDesc c = d;
+            c.boundary = v;
+            CHECK(refused(CpuNfsSession::create(c).status()));
+        }
+        for (float LatentControls::* f : {&LatentControls::inflow, &LatentControls::windX, &LatentControls::windZ,
+                                          &LatentControls::obstacleX, &LatentControls::obstacleY, &LatentControls::obstacleZ}) {
+            LatentControls v{};
+            v.*f = bad;
+            CHECK(refused(s.setLatentControls(v)));
+        }
+    }
+    SimParams pole{}; // 1 + dt * k = 0
+    pole.dt = 0.5f;
+    pole.velocityDissipation = -2.0f;
+    CHECK(refused(s.setParams(pole)));
+    CHECK(s.params().dt == SimParams{}.dt);
+    CHECK(s.params().velocityDissipation == 0.0f);
+    CHECK(s.boundary().inflowVelocity.x == 0.0f);
+}
+
+TEST_CASE("B1: sampling and slices take NaN and infinite values without an invalid index") {
+    std::vector<float> a(4 * 5 * 6);
+    for (size_t i = 0; i < a.size(); ++i) a[i] = float(i);
+    CHECK(trilinearSample(a, 4, 5, 6, kNaN, kNaN, kNaN) == a.front());
+    CHECK(trilinearSample(a, 4, 5, 6, kInf, kInf, kInf) == a.back());
+    CHECK(trilinearSample(a, 4, 5, 6, -kInf, -1.0f, 0.0f) == a.front());
+    const std::vector<float> bad(64, kNaN);
+    CHECK_FALSE(magnitudeSlice({4, 4, 4}, bad, 0, 1.0f, {}).empty()); // used to crash
+    CHECK_FALSE(divergingSlice({4, 4, 4}, bad, 0, 1.0f, {}).empty());
+    CHECK_FALSE(densitySlice({4, 4, 4}, bad, 0, {}).empty());
+}
+
+TEST_CASE("B1: reset() gives back the state of create(), whatever the fields hold") {
+    for (ScenePreset preset : {ScenePreset::PlumeAroundObstacle, ScenePreset::MovingObstacle}) {
+        SceneParams sc{};
+        sc.preset = preset;
+        auto sr = makeSceneSession(sc, {16, 20, 12}, PressureSolver::Pcg);
+        REQUIRE(sr.ok());
+        CpuNfsSession& s = sr.value();
+        const FluidState initial = s.state();
+        REQUIRE(runScene(s, sc, 6).ok());
+        const FluidState first = s.state();
+        for (float& v : s.mutableState().u) v = kNaN;
+        s.mutableState().density[0] = kInf;
+        (void)s.step();
+        s.reset();
+        CHECK(sameState(s.state(), initial));
+        CHECK(s.time() == 0.0f);
+        CHECK(s.frame() == 0u);
+        CHECK(s.lastStats().solverIterations == 0u);
+        CHECK(maxAbs(std::vector<float>(s.pressure().begin(), s.pressure().end())) == 0.0f);
+        REQUIRE(runScene(s, sc, 6).ok());
+        CHECK(sameState(s.state(), first)); // the same simulation again, bit for bit
+    }
+}

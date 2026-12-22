@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "cynfs/train/trainer.hpp"
+#include "report.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -53,9 +54,7 @@ Result<PressureDataset> generatePressureDataset(const DatasetOptions& opt, const
         const uint32_t total = opt.warmupSteps + opt.steps;
         for (uint32_t t = 0; t < total; ++t) {
             const SceneFrame f = evaluateScene(scene, opt.dims, sess.time());
-            sess.setBoundary(f.boundary);
-            sess.setSources(f.sources);
-            sess.setObstacles(f.obstacles);
+            if (auto st = detail::applyScene(sess, f); !st.ok()) return st;
             sess.beginStep();
             sess.advect();
             sess.prepareProjection();

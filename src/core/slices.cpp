@@ -22,12 +22,12 @@ Rgb lerpRgb(Rgb a, Rgb b, float t) { return {a.r + (b.r - a.r) * t, a.g + (b.g -
 Rgb heatRamp(float t) {
     static constexpr Rgb k[] = {{0.00f, 0.00f, 0.02f}, {0.26f, 0.04f, 0.41f}, {0.58f, 0.15f, 0.40f},
                                 {0.87f, 0.32f, 0.23f}, {0.99f, 0.65f, 0.04f}, {0.99f, 1.00f, 0.64f}};
-    t = std::clamp(t, 0.0f, 1.0f) * 5.0f;
+    t = (t > 0.0f ? std::min(t, 1.0f) : 0.0f) * 5.0f; // NaN gives 0: int(NaN) is no valid index
     const int i = std::min(int(t), 4);
     return lerpRgb(k[i], k[i + 1], t - float(i));
 }
 
-uint8_t u8(float v) { return uint8_t(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); }
+uint8_t u8(float v) { return uint8_t((v > 0.0f ? std::min(v, 1.0f) : 0.0f) * 255.0f + 0.5f); }
 
 template <typename Fn>
 SliceImage makeSlice(const GridDims& d, uint32_t z, std::span<const uint32_t> solid, Fn&& colorOf) {

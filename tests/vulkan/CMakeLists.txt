@@ -4,6 +4,7 @@
 add_executable(cynfs-tests-vulkan
     main.cpp
     test_vk_parity.cpp
+    test_vk_robustness.cpp
     test_vk_session.cpp
     test_vk_train.cpp
 )

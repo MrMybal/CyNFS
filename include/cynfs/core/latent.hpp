@@ -43,6 +43,8 @@ struct LatentControls {
     }
 };
 
+[[nodiscard]] Status validateLatentControls(const LatentControls& controls); // InvalidArgument if not finite
+
 struct LatentModelInfo {
     GridDims latentDims{16, 16, 16};
     uint32_t latentDim = 32;       // K
@@ -80,7 +82,8 @@ void decodeLatentToGrid(const LatentModelInfo& info, const LatentBasis& b, std::
 // Stepper input vector (K + kLatentControlDim floats).
 void latentStepperInput(const LatentBasis& b, std::span<const float> z, const LatentControls& c,
                         std::span<float> in);
-// One step: z <- clamp(z + dStd * stepper(in)). Uses the EMA weights (FP32 CPU reference or
+// One step: z <- clamp(z + dStd * stepper(in)); a component whose update is not finite keeps its value
+// (as the GPU kernel does). Uses the EMA weights (FP32 CPU reference or
 // FP16-emulated to match the GPU inline path).
 void latentStep(const cynnl::CpuNetwork& stepper, const LatentModelInfo& info, const LatentBasis& b,
                 std::span<float> z, const LatentControls& c, bool fp16Emulated = false);

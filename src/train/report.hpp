@@ -20,6 +20,13 @@ inline std::string fmt(double v) {
     return b;
 }
 
+// Gives the scene of one step to a session; the error of the first refused value.
+inline Status applyScene(CpuNfsSession& s, const SceneFrame& f) {
+    if (auto st = s.setBoundary(f.boundary); !st.ok()) return st;
+    if (auto st = s.setSources(f.sources); !st.ok()) return st;
+    return s.setObstacles(f.obstacles);
+}
+
 // first = loss of step 0, last = mean of the last 10 % of the steps.
 inline void finishReport(TrainReport& rep, const std::vector<PhysicsLossTerms>& terms) {
     if (terms.empty()) return;

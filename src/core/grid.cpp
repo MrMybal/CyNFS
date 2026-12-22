@@ -26,9 +26,9 @@ inline float lerpf(float a, float b, float t) noexcept { return a + (b - a) * t;
 // (sample i sits at coordinate i), clamped to the array. Mirrors cynfsTrilinear in cynfs.slang.
 float trilinear(std::span<const float> a, uint32_t sx, uint32_t sy, uint32_t sz, float gx, float gy,
                 float gz) noexcept {
-    gx = std::clamp(gx, 0.0f, float(sx - 1));
-    gy = std::clamp(gy, 0.0f, float(sy - 1));
-    gz = std::clamp(gz, 0.0f, float(sz - 1));
+    gx = clampGridCoord(gx, sx);
+    gy = clampGridCoord(gy, sy);
+    gz = clampGridCoord(gz, sz);
     const uint32_t x0 = uint32_t(gx), y0 = uint32_t(gy), z0 = uint32_t(gz);
     const uint32_t x1 = std::min(x0 + 1u, sx - 1u), y1 = std::min(y0 + 1u, sy - 1u), z1 = std::min(z0 + 1u, sz - 1u);
     const float tx = gx - float(x0);
@@ -69,6 +69,17 @@ void FluidState::clear() {
     std::fill(w.begin(), w.end(), 0.0f);
     std::fill(density.begin(), density.end(), 0.0f);
     std::fill(temperature.begin(), temperature.end(), 0.0f);
+}
+
+bool isFinite(std::span<const float> values) noexcept {
+    // Integer test of the exponent bits, without a branch per value.
+    uint32_t bad = 0u;
+    for (float v : values) bad |= uint32_t((std::bit_cast<uint32_t>(v) & 0x7F800000u) == 0x7F800000u);
+    return bad == 0u;
+}
+
+bool isFinite(const FluidState& s) noexcept {
+    return isFinite(s.u) && isFinite(s.v) && isFinite(s.w) && isFinite(s.density) && isFinite(s.temperature);
 }
 
 bool pointInObstacle(const ObstacleDesc& o, float px, float py, float pz) noexcept {

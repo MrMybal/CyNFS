@@ -50,6 +50,25 @@ struct CpuNfsSession::Impl {
     std::vector<float> z;
     LatentControls controls{};
     std::vector<float> cellVel;
+
+    void resetState() {
+        state.resize(desc.dims);
+        if (desc.boundary.faces[0] == BoundaryType::Inflow) {
+            std::fill(state.u.begin(), state.u.end(), desc.boundary.inflowVelocity.x);
+        }
+        const size_t n = desc.dims.cellCount();
+        div.assign(n, 0.0f);
+        p.assign(n, 0.0f);
+        stats = StepStats{};
+        time = 0.0f;
+        frame = 0;
+        if (desc.mode == SimMode::NeuralLatentFluid) {
+            const LatentBasis& b = model->basis;
+            z.assign(b.latentDim, 0.0f);
+            encodeLatent(b, std::vector<float>(b.stateSize, 0.0f), z);
+            cellVel.assign(n * 3u, 0.0f);
+        }
+    }
 };
 
 CpuNfsSession::CpuNfsSession() = default;
@@ -59,6 +78,8 @@ CpuNfsSession& CpuNfsSession::operator=(CpuNfsSession&&) noexcept = default;
 
 Result<CpuNfsSession> CpuNfsSession::create(const CpuSessionDesc& desc, const NfsModel* model) {
     if (auto st = validateDims(desc.dims); !st.ok()) return st;
+    if (auto st = validateBoundary(desc.boundary); !st.ok()) return st;
+    if (auto st = validateParams(desc.params); !st.ok()) return st;
     if (desc.mode == SimMode::NeuralPressureProjection && desc.solver == PressureSolver::Neural &&
         (model == nullptr || !model->hasPressure)) {
         return Status::error(StatusCode::InvalidArgument, "CpuNfsSession: the neural solver needs a pressure model");
@@ -71,41 +92,46 @@ Result<CpuNfsSession> CpuNfsSession::create(const CpuSessionDesc& desc, const Nf
     Impl& m = *s.impl_;
     m.desc = desc;
     m.model = model;
-    m.state.resize(desc.dims);
     m.next.resize(desc.dims);
     m.hat.resize(desc.dims);
     m.tilde.resize(desc.dims);
-    const size_t n = desc.dims.cellCount();
-    m.div.assign(n, 0.0f);
-    m.p.assign(n, 0.0f);
-    m.scratch.assign(n, 0.0f);
-    if (desc.boundary.faces[0] == BoundaryType::Inflow) {
-        std::fill(m.state.u.begin(), m.state.u.end(), desc.boundary.inflowVelocity.x);
-    }
+    m.scratch.assign(desc.dims.cellCount(), 0.0f);
+    m.resetState();
     buildObstacleField(desc.dims, {}, {}, m.obstacles);
     buildPoissonSystem(desc.dims, m.obstacles, desc.boundary.openMask(), m.poisson);
-    if (desc.mode == SimMode::NeuralLatentFluid) {
-        const LatentBasis& b = model->basis;
-        m.z.assign(b.latentDim, 0.0f);
-        std::vector<float> zero(b.stateSize, 0.0f);
-        encodeLatent(b, zero, m.z);
-        m.cellVel.assign(n * 3u, 0.0f);
-    }
     return s;
 }
 
-void CpuNfsSession::setSources(std::span<const SourceDesc> sources) {
+void CpuNfsSession::reset() { impl_->resetState(); }
+
+Status CpuNfsSession::setSources(std::span<const SourceDesc> sources) {
+    if (auto st = validateSources(sources); !st.ok()) return st;
     impl_->sources.assign(sources.begin(), sources.end());
+    return Status::success();
 }
-void CpuNfsSession::setObstacles(std::span<const ObstacleDesc> obstacles) {
+Status CpuNfsSession::setObstacles(std::span<const ObstacleDesc> obstacles) {
+    if (auto st = validateObstacles(obstacles); !st.ok()) return st;
     impl_->obstacleDescs.assign(obstacles.begin(), obstacles.end());
+    return Status::success();
 }
 void CpuNfsSession::setUserObstacleMask(std::span<const uint8_t> mask) {
     impl_->userMask.assign(mask.begin(), mask.end());
 }
-void CpuNfsSession::setBoundary(const DomainBoundary& boundary) { impl_->desc.boundary = boundary; }
-void CpuNfsSession::setParams(const SimParams& params) { impl_->desc.params = params; }
-void CpuNfsSession::setLatentControls(const LatentControls& c) { impl_->controls = c; }
+Status CpuNfsSession::setBoundary(const DomainBoundary& boundary) {
+    if (auto st = validateBoundary(boundary); !st.ok()) return st;
+    impl_->desc.boundary = boundary;
+    return Status::success();
+}
+Status CpuNfsSession::setParams(const SimParams& params) {
+    if (auto st = validateParams(params); !st.ok()) return st;
+    impl_->desc.params = params;
+    return Status::success();
+}
+Status CpuNfsSession::setLatentControls(const LatentControls& c) {
+    if (auto st = validateLatentControls(c); !st.ok()) return st;
+    impl_->controls = c;
+    return Status::success();
+}
 
 Status CpuNfsSession::setSolver(PressureSolver solver, uint32_t iterations, uint32_t polish) {
     if (solver == PressureSolver::Neural && (impl_->model == nullptr || !impl_->model->hasPressure)) {
@@ -211,9 +237,11 @@ float CpuNfsSession::time() const noexcept { return impl_->time; }
 uint64_t CpuNfsSession::frame() const noexcept { return impl_->frame; }
 const CpuSessionDesc& CpuNfsSession::desc() const noexcept { return impl_->desc; }
 std::span<const float> CpuNfsSession::latent() const noexcept { return impl_->z; }
-void CpuNfsSession::setLatent(std::span<const float> z) {
+Status CpuNfsSession::setLatent(std::span<const float> z) {
+    if (!isFinite(z)) return Status::error(StatusCode::InvalidArgument, "setLatent: non-finite value");
     const size_t n = std::min(z.size(), impl_->z.size());
     std::copy(z.begin(), z.begin() + static_cast<std::ptrdiff_t>(n), impl_->z.begin());
+    return Status::success();
 }
 std::span<const float> CpuNfsSession::cellVelocity() const noexcept { return impl_->cellVel; }
 

@@ -70,13 +70,19 @@ public:
     // `model` must outlive the session; required for PressureSolver::Neural and the latent mode.
     static Result<CpuNfsSession> create(const CpuSessionDesc& desc, const NfsModel* model = nullptr);
 
-    void setSources(std::span<const SourceDesc> sources);
-    void setObstacles(std::span<const ObstacleDesc> obstacles);
+    // Scene, read by the next step. A refused value (InvalidArgument: NaN, infinity...) changes
+    // nothing: the session keeps the previous one.
+    Status setSources(std::span<const SourceDesc> sources);
+    Status setObstacles(std::span<const ObstacleDesc> obstacles);
     void setUserObstacleMask(std::span<const uint8_t> mask); // empty = none; non-zero = solid
-    void setBoundary(const DomainBoundary& boundary);
-    void setParams(const SimParams& params);
+    Status setBoundary(const DomainBoundary& boundary);
+    Status setParams(const SimParams& params);
     [[nodiscard]] Status setSolver(PressureSolver solver, uint32_t iterations, uint32_t polishIterations);
-    void setLatentControls(const LatentControls& controls);
+    Status setLatentControls(const LatentControls& controls);
+
+    // Back to the state create() gives: fields, pressure, latent code, statistics, time and frame.
+    // The scene, the parameters, the solver and the model are kept.
+    void reset();
 
     // One full step (mode 1 or 2).
     Status step();
@@ -105,7 +111,7 @@ public:
 
     // Mode 2
     [[nodiscard]] std::span<const float> latent() const noexcept;
-    void setLatent(std::span<const float> z);
+    Status setLatent(std::span<const float> z); // InvalidArgument if not finite
     [[nodiscard]] std::span<const float> cellVelocity() const noexcept; // mode 2 output (3 per cell)
 
 private:

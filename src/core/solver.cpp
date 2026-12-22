@@ -39,9 +39,9 @@ inline Float3 backtrace(const FluidState& vel, float px, float py, float pz, flo
 // Min / max of the 8 samples trilinear interpolation reads at grid coordinates g (clamped).
 inline void cornerMinMax(std::span<const float> a, const FieldDesc& f, float gx, float gy, float gz, float& mn,
                          float& mx) noexcept {
-    gx = std::clamp(gx, 0.0f, float(f.sx - 1));
-    gy = std::clamp(gy, 0.0f, float(f.sy - 1));
-    gz = std::clamp(gz, 0.0f, float(f.sz - 1));
+    gx = clampGridCoord(gx, f.sx);
+    gy = clampGridCoord(gy, f.sy);
+    gz = clampGridCoord(gz, f.sz);
     const uint32_t x0 = uint32_t(gx), y0 = uint32_t(gy), z0 = uint32_t(gz);
     const uint32_t x1 = std::min(x0 + 1u, f.sx - 1u), y1 = std::min(y0 + 1u, f.sy - 1u), z1 = std::min(z0 + 1u, f.sz - 1u);
     const uint32_t xs[2] = {x0, x1}, ys[2] = {y0, y1}, zs[2] = {z0, z1};

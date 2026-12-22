@@ -122,6 +122,7 @@ struct VkNfsSession::Impl {
     std::optional<cynnl::vk::VkNetwork> stepper;
     cynnl::vk::InlineEvalDescBuffer stepperDesc;
     GpuBuffer latentMean, latentBasis, latentStats, latentZ, latentX, cellVel;
+    std::vector<float> latentZ0; // code of the empty state, written back after reset()
 
     // Host scene
     std::vector<SourceDesc> sources;
@@ -129,6 +130,7 @@ struct VkNfsSession::Impl {
     bool userMaskSet = false;
     LatentControls controls{};
     bool pendingInit = true;
+    bool pendingLatentInit = false;
     float time = 0.0f;
     uint64_t frame = 0;
 
@@ -160,7 +162,11 @@ struct VkNfsSession::Impl {
         fillFloat(cmd, p[0], 0.0f);
         fillFloat(cmd, p[1], 0.0f);
         if (hasLatent) fillFloat(cmd, cellVel, 0.0f);
+        if (pendingLatentInit && !latentZ0.empty()) {
+            ctx.table().vkCmdUpdateBuffer(cmd, latentZ.handle(), 0, latentZ0.size() * sizeof(float), latentZ0.data());
+        }
         pendingInit = false;
+        pendingLatentInit = false;
     }
 
     void recordScene(VkCommandBuffer cmd) {
@@ -206,6 +212,8 @@ VkNfsSession& VkNfsSession::operator=(VkNfsSession&&) noexcept = default;
 Result<VkNfsSession> VkNfsSession::create(const cynnl::vk::VkContext& ctx, const VkNfsSessionCreateInfo& info) {
     if (!ctx.valid()) return Status::error(StatusCode::InvalidArgument, "VkNfsSession::create: invalid VkContext");
     if (auto st = validateDims(info.dims); !st.ok()) return st;
+    if (auto st = validateBoundary(info.boundary); !st.ok()) return st;
+    if (auto st = validateParams(info.params); !st.ok()) return st;
     const NfsModel* model = info.model;
     if (info.mode == SimMode::NeuralPressureProjection) {
         if (info.solver == PressureSolver::Pcg) {
@@ -411,6 +419,7 @@ Status VkNfsSession::recordUploadModel(VkCommandBuffer cmd, const NfsModel& mode
         copyTo(m.latentBasis, model.basis.basis.data(), m.latentS * m.latentK * 4u);
         copyTo(m.latentStats, t.stats.data(), uint64_t(m.latentK) * 16u);
         copyTo(m.latentZ, t.z0.data(), uint64_t(m.latentK) * 4u);
+        m.latentZ0 = t.z0;
         m.latentInfo = model.latent;
     }
     m.ctx.barrierTransferToCompute(cmd);
@@ -461,6 +470,7 @@ Status VkNfsSession::uploadModel(VkQueue queue, VkCommandPool pool, const NfsMod
         if (auto st = uploadBytes(m.ctx, queue, pool, m.latentZ, t.z0.data(), uint64_t(m.latentK) * 4u); !st.ok()) {
             return st;
         }
+        m.latentZ0 = t.z0;
         m.latentInfo = model.latent;
     }
     return Status::success();
@@ -469,11 +479,38 @@ Status VkNfsSession::uploadModel(VkQueue queue, VkCommandPool pool, const NfsMod
 // ---------------------------------------------------------------------------
 // Scene
 // ---------------------------------------------------------------------------
-void VkNfsSession::setSources(std::span<const SourceDesc> s) { impl_->sources.assign(s.begin(), s.end()); }
-void VkNfsSession::setObstacles(std::span<const ObstacleDesc> o) { impl_->obstacles.assign(o.begin(), o.end()); }
-void VkNfsSession::setBoundary(const DomainBoundary& b) { impl_->desc.boundary = b; }
-void VkNfsSession::setParams(const SimParams& p) { impl_->desc.params = p; }
-void VkNfsSession::setLatentControls(const LatentControls& c) { impl_->controls = c; }
+Status VkNfsSession::setSources(std::span<const SourceDesc> s) {
+    if (auto st = validateSources(s); !st.ok()) return st;
+    impl_->sources.assign(s.begin(), s.end());
+    return Status::success();
+}
+Status VkNfsSession::setObstacles(std::span<const ObstacleDesc> o) {
+    if (auto st = validateObstacles(o); !st.ok()) return st;
+    impl_->obstacles.assign(o.begin(), o.end());
+    return Status::success();
+}
+Status VkNfsSession::setBoundary(const DomainBoundary& b) {
+    if (auto st = validateBoundary(b); !st.ok()) return st;
+    impl_->desc.boundary = b;
+    return Status::success();
+}
+Status VkNfsSession::setParams(const SimParams& p) {
+    if (auto st = validateParams(p); !st.ok()) return st;
+    impl_->desc.params = p;
+    return Status::success();
+}
+Status VkNfsSession::setLatentControls(const LatentControls& c) {
+    if (auto st = validateLatentControls(c); !st.ok()) return st;
+    impl_->controls = c;
+    return Status::success();
+}
+
+void VkNfsSession::reset() noexcept {
+    impl_->pendingInit = true;
+    impl_->pendingLatentInit = impl_->hasLatent;
+    impl_->time = 0.0f;
+    impl_->frame = 0;
+}
 
 Status VkNfsSession::setSolver(PressureSolver solver, uint32_t iterations, uint32_t polish) {
     if (solver == PressureSolver::Pcg) {
@@ -858,6 +895,7 @@ Status VkNfsSession::step(VkQueue queue, VkCommandPool pool, uint32_t steps) {
 Status VkNfsSession::uploadState(VkQueue queue, VkCommandPool pool, const FluidState& s) {
     Impl& m = *impl_;
     if (!s.matches(m.dims)) return Status::error(StatusCode::InvalidArgument, "uploadState: state does not match the grid");
+    if (!isFinite(s)) return Status::error(StatusCode::InvalidArgument, "uploadState: the state has a non-finite value");
     if (m.pendingInit) {
         // Clear everything else (second state copy, pressure) first.
         if (auto st = submitOneShot(m.ctx, queue, pool, [&](VkCommandBuffer cmd) {
@@ -913,9 +951,12 @@ Status VkNfsSession::downloadField(VkQueue queue, VkCommandPool pool, Field fiel
 }
 
 Status VkNfsSession::setLatent(VkQueue queue, VkCommandPool pool, std::span<const float> z) {
-    const Impl& m = *impl_;
+    Impl& m = *impl_;
     if (!m.hasLatent || z.size() < m.latentK) return Status::error(StatusCode::InvalidArgument, "setLatent: bad size");
-    return uploadBytes(m.ctx, queue, pool, m.latentZ, z.data(), uint64_t(m.latentK) * 4u);
+    if (!isFinite(z.first(m.latentK))) return Status::error(StatusCode::InvalidArgument, "setLatent: non-finite value");
+    if (auto st = uploadBytes(m.ctx, queue, pool, m.latentZ, z.data(), uint64_t(m.latentK) * 4u); !st.ok()) return st;
+    m.pendingLatentInit = false; // after reset(), this code wins over the initial one
+    return Status::success();
 }
 
 Status VkNfsSession::downloadLatent(VkQueue queue, VkCommandPool pool, std::vector<float>& z) const {

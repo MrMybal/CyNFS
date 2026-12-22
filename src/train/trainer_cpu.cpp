@@ -138,9 +138,7 @@ Result<LatentTrainReport> trainLatentModel(const LatentDatasetOptions& dopt, con
         CpuNfsSession& sess = sr.value();
         auto advance = [&]() -> Status {
             const SceneFrame f = evaluateScene(sp, d, sess.time());
-            sess.setBoundary(f.boundary);
-            sess.setSources(f.sources);
-            sess.setObstacles(f.obstacles);
+            if (auto st = detail::applyScene(sess, f); !st.ok()) return st;
             return sess.step();
         };
         for (uint32_t i = 0; i < dopt.warmupSteps; ++i) {

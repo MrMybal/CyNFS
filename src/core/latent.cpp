@@ -12,6 +12,13 @@
 
 namespace cynfs {
 
+Status validateLatentControls(const LatentControls& controls) {
+    if (!isFinite(controls.values())) {
+        return Status::error(StatusCode::InvalidArgument, "the latent controls have a non-finite value");
+    }
+    return Status::success();
+}
+
 void packLatentState(const FluidState& s, float densityScale, float velocityScale, std::span<float> x) {
     const GridDims& d = s.dims;
     const float id = 1.0f / densityScale, iv = 1.0f / velocityScale;
@@ -73,9 +80,9 @@ void jacobiEigen(std::vector<double>& a, uint32_t n, std::vector<double>& evals,
 }
 
 float trilinear4(std::span<const float> x, const GridDims& d, uint32_t ch, float gx, float gy, float gz) {
-    gx = std::clamp(gx, 0.0f, float(d.nx - 1));
-    gy = std::clamp(gy, 0.0f, float(d.ny - 1));
-    gz = std::clamp(gz, 0.0f, float(d.nz - 1));
+    gx = clampGridCoord(gx, d.nx);
+    gy = clampGridCoord(gy, d.ny);
+    gz = clampGridCoord(gz, d.nz);
     const uint32_t x0 = uint32_t(gx), y0 = uint32_t(gy), z0 = uint32_t(gz);
     const uint32_t x1 = std::min(x0 + 1u, d.nx - 1u), y1 = std::min(y0 + 1u, d.ny - 1u), z1 = std::min(z0 + 1u, d.nz - 1u);
     const float tx = gx - float(x0), ty = gy - float(y0), tz = gz - float(z0);
@@ -232,7 +239,8 @@ void latentStep(const cynnl::CpuNetwork& stepper, const LatentModelInfo& info, c
     for (uint32_t k = 0; k < K; ++k) {
         const float range = b.zMax[k] - b.zMin[k];
         const float lo = b.zMin[k] - info.clampMargin * range, hi = b.zMax[k] + info.clampMargin * range;
-        z[k] = std::clamp(z[k] + b.dStd[k] * out[k], lo, hi);
+        const float zn = z[k] + b.dStd[k] * out[k];
+        z[k] = std::clamp(std::isfinite(zn) ? zn : z[k], lo, hi);
     }
 }
 

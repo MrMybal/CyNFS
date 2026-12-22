@@ -13,13 +13,19 @@ namespace cynfs_test {
 
 using namespace cynfs;
 
+// Gives one frame of a scene to a CPU or GPU session.
+template <typename Session>
+Status applyScene(Session& s, const SceneFrame& f) {
+    if (auto st = s.setBoundary(f.boundary); !st.ok()) return st;
+    if (auto st = s.setSources(f.sources); !st.ok()) return st;
+    return s.setObstacles(f.obstacles);
+}
+
 // Runs `steps` steps of a scene on a CPU session (scene re-evaluated every step).
 inline Status runScene(CpuNfsSession& s, const SceneParams& scene, uint32_t steps) {
     for (uint32_t i = 0; i < steps; ++i) {
         const SceneFrame f = evaluateScene(scene, s.state().dims, s.time());
-        s.setBoundary(f.boundary);
-        s.setSources(f.sources);
-        s.setObstacles(f.obstacles);
+        if (auto st = applyScene(s, f); !st.ok()) return st;
         if (auto st = s.step(); !st.ok()) return st;
     }
     return Status::success();

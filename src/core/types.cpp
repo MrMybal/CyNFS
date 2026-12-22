@@ -3,9 +3,22 @@
 
 #include "cynfs/core/types.hpp"
 
+#include <cmath>
+#include <initializer_list>
 #include <string>
 
 namespace cynfs {
+
+namespace {
+
+bool finite(std::initializer_list<float> values) noexcept {
+    for (float v : values) {
+        if (!std::isfinite(v)) return false;
+    }
+    return true;
+}
+
+} // namespace
 
 Status validateDims(const GridDims& d) {
     auto ok = [](uint32_t n) { return n >= kMinGridDim && n <= kMaxGridDim; };
@@ -16,6 +29,48 @@ Status validateDims(const GridDims& d) {
     }
     if (d.faceCount() >= (1ull << 31)) {
         return Status::error(StatusCode::InvalidArgument, "grid too large");
+    }
+    return Status::success();
+}
+
+Status validateSources(std::span<const SourceDesc> sources) {
+    for (size_t i = 0; i < sources.size(); ++i) {
+        const SourceDesc& s = sources[i];
+        if (s.enabled != 0u && !finite({s.centerX, s.centerY, s.centerZ, s.radius, s.density, s.temperature, s.velX,
+                                        s.velY, s.velZ})) {
+            return Status::error(StatusCode::InvalidArgument, "source " + std::to_string(i) + " has a non-finite value");
+        }
+    }
+    return Status::success();
+}
+
+Status validateObstacles(std::span<const ObstacleDesc> obstacles) {
+    for (size_t i = 0; i < obstacles.size(); ++i) {
+        const ObstacleDesc& o = obstacles[i];
+        if (!finite({o.centerX, o.centerY, o.centerZ, o.sizeX, o.sizeY, o.sizeZ, o.velX, o.velY, o.velZ})) {
+            return Status::error(StatusCode::InvalidArgument, "obstacle " + std::to_string(i) + " has a non-finite value");
+        }
+    }
+    return Status::success();
+}
+
+Status validateBoundary(const DomainBoundary& b) {
+    if (!finite({b.inflowVelocity.x, b.inflowVelocity.y, b.inflowVelocity.z})) {
+        return Status::error(StatusCode::InvalidArgument, "the inflow velocity is not finite");
+    }
+    return Status::success();
+}
+
+Status validateParams(const SimParams& p) {
+    if (!finite({p.dt, p.buoyancyDensity, p.buoyancyTemperature, p.ambientTemperature, p.vorticityEpsilon,
+                 p.densityDissipation, p.temperatureDissipation, p.velocityDissipation, p.jacobiOmega})) {
+        return Status::error(StatusCode::InvalidArgument, "the simulation parameters have a non-finite value");
+    }
+    for (float k : {p.densityDissipation, p.temperatureDissipation, p.velocityDissipation}) {
+        const float decay = 1.0f / (1.0f + p.dt * k);
+        if (!std::isfinite(decay) || !(decay > 0.0f)) {
+            return Status::error(StatusCode::InvalidArgument, "dt * dissipation gives no finite positive decay factor");
+        }
     }
     return Status::success();
 }

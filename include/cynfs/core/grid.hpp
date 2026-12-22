@@ -29,6 +29,10 @@ struct FluidState {
     [[nodiscard]] bool matches(const GridDims& d) const noexcept;
 };
 
+// True when every value is finite (no NaN, no infinity).
+[[nodiscard]] bool isFinite(std::span<const float> values) noexcept;
+[[nodiscard]] bool isFinite(const FluidState& s) noexcept;
+
 // Solid cell ids: 0 = fluid, 1..kMaxObstacles = analytic obstacle index + 1, kUserSolidId = host mask.
 struct ObstacleField {
     GridDims dims{};
@@ -82,6 +86,13 @@ void computeDivergence(const FluidState& s, const ObstacleField& obstacles, std:
 // u <- u - grad(p) on every face whose two sides are non-solid (open-boundary ghosts have p = 0).
 void subtractPressureGradient(FluidState& s, const ObstacleField& obstacles, const DomainBoundary& boundary,
                               std::span<const float> p);
+
+// Grid coordinate clamped to [0, size - 1]; NaN gives 0. std::clamp returns NaN for NaN, and the
+// conversion of NaN to an index is undefined.
+[[nodiscard]] inline float clampGridCoord(float g, uint32_t size) noexcept {
+    const float last = float(size - 1u);
+    return g > 0.0f ? (g < last ? g : last) : 0.0f;
+}
 
 // Trilinear interpolation of an array of dims (sx, sy, sz) at grid coordinates (sample i at
 // coordinate i), clamped to the array (mirrors cynfsTrilinear in cynfs.slang).

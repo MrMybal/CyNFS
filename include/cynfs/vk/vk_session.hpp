@@ -100,14 +100,20 @@ public:
     Status uploadModel(VkQueue queue, VkCommandPool pool, const NfsModel& model);
 
     // --- Scene (host state, captured by the next recordBeginStep) -----------------------------
-    void setSources(std::span<const SourceDesc> sources);
-    void setObstacles(std::span<const ObstacleDesc> obstacles);
-    void setBoundary(const DomainBoundary& boundary);
-    void setParams(const SimParams& params);
-    void setLatentControls(const LatentControls& controls);
+    // A refused value (InvalidArgument: NaN, infinity...) changes nothing: the previous one is kept.
+    Status setSources(std::span<const SourceDesc> sources);
+    Status setObstacles(std::span<const ObstacleDesc> obstacles);
+    Status setBoundary(const DomainBoundary& boundary);
+    Status setParams(const SimParams& params);
+    Status setLatentControls(const LatentControls& controls);
     Status setSolver(PressureSolver solver, uint32_t iterations, uint32_t polishIterations);
     // Host obstacle mask (non-zero = solid), uploaded synchronously; empty = none.
     Status uploadUserObstacleMask(VkQueue queue, VkCommandPool pool, std::span<const uint8_t> mask);
+
+    // Back to the state create() gives (fields, pressure, latent code, time, frame); the scene, the
+    // parameters, the solver and the model are kept. The device buffers are cleared by the next
+    // recorded step (or uploadState): until then they hold the old state.
+    void reset() noexcept;
 
     // --- Recording -------------------------------------------------------------------------------
     Status recordStep(VkCommandBuffer cmd);
@@ -121,7 +127,7 @@ public:
 
     // --- Synchronous helpers (one-shot command buffer, submit, wait) ---------------------------
     Status step(VkQueue queue, VkCommandPool pool, uint32_t steps = 1);
-    Status uploadState(VkQueue queue, VkCommandPool pool, const FluidState& state);
+    Status uploadState(VkQueue queue, VkCommandPool pool, const FluidState& state); // finite values only
     Status downloadState(VkQueue queue, VkCommandPool pool, FluidState& state) const;
     Status downloadField(VkQueue queue, VkCommandPool pool, Field field, std::vector<float>& out) const;
     Status setLatent(VkQueue queue, VkCommandPool pool, std::span<const float> z);

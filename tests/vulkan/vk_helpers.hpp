@@ -67,10 +67,8 @@ inline Status runVkScene(cynnl::vk::HeadlessHost& host, vk::VkNfsSession& s, con
     auto st = host.submitAndWait([&](VkCommandBuffer cmd) {
         for (uint32_t i = 0; i < steps && rec.ok(); ++i) {
             const SceneFrame f = evaluateScene(scene, s.dims(), s.time());
-            s.setBoundary(f.boundary);
-            s.setSources(f.sources);
-            s.setObstacles(f.obstacles);
-            rec = s.recordStep(cmd);
+            rec = applyScene(s, f);
+            if (rec.ok()) rec = s.recordStep(cmd);
         }
     });
     return st.ok() ? rec : st;
