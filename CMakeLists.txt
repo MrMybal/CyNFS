@@ -40,6 +40,13 @@ set(CYNNL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../CyNNL" CACHE PATH "Path to the CyN
 
 if(CYNFS_USE_INSTALLED_CYNNL)
     find_package(CyNNL 0.4.2 CONFIG REQUIRED)
+    # An installed CyNNL comes without doctest: use the one of its sources when they are there. Otherwise
+    # cynnl_import() looks for a doctest package.
+    if(CYNFS_BUILD_TESTS AND NOT TARGET doctest::doctest AND EXISTS "${CYNNL_DIR}/third_party/doctest/doctest.h")
+        add_library(cynfs_doctest INTERFACE)
+        target_include_directories(cynfs_doctest SYSTEM INTERFACE "${CYNNL_DIR}/third_party")
+        add_library(doctest::doctest ALIAS cynfs_doctest)
+    endif()
 elseif(NOT COMMAND cynnl_import)
     get_filename_component(_cynfs_cynnl_dir "${CYNNL_DIR}" ABSOLUTE)
     if(NOT EXISTS "${_cynfs_cynnl_dir}/cmake/ImportCyNNL.cmake")
