@@ -27,15 +27,21 @@ inline T neighborSum(const PoissonSystem& sys, std::span<const T> p, uint32_t c,
     return sum;
 }
 
+// Sums of fixed blocks, added in order: the same bits with any number of threads.
 double dot(std::span<const double> a, std::span<const double> b) {
-    return cynnl::parallelReduce<double>(
-        static_cast<uint32_t>(a.size()), 0.0,
-        [&](uint32_t s, uint32_t e) {
+    constexpr size_t kBlock = 4096;
+    const size_t n = a.size();
+    std::vector<double> partial((n + kBlock - 1u) / kBlock, 0.0);
+    cynnl::parallelFor(static_cast<uint32_t>(partial.size()), [&](uint32_t kb, uint32_t ke, uint32_t) {
+        for (size_t k = kb; k < ke; ++k) {
             double acc = 0.0;
-            for (uint32_t i = s; i < e; ++i) acc += a[i] * b[i];
-            return acc;
-        },
-        [](double x, double y) { return x + y; }, 4096u);
+            for (size_t i = k * kBlock, e = std::min(n, i + kBlock); i < e; ++i) acc += a[i] * b[i];
+            partial[k] = acc;
+        }
+    }, 1u);
+    double sum = 0.0;
+    for (double v : partial) sum += v;
+    return sum;
 }
 
 // Air pockets that no open face reaches: their pressure is known up to a constant only.

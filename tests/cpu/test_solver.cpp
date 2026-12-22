@@ -5,6 +5,8 @@
 
 #include "cynfs/core/pressure.hpp"
 
+#include "cynnl/core/thread_pool.hpp"
+
 #include <doctest/doctest.h>
 
 #include <limits>
@@ -110,6 +112,29 @@ TEST_CASE("solver: B2: PCG solves around a sealed pocket that changes volume") {
         forPocketCells([&](uint32_t c, int k) { worst = std::max(worst, std::fabs(div[c] - sum[k] / cells[k])); });
         CHECK(worst < 1e-4); // only the mean is left, spread evenly
     }
+}
+
+TEST_CASE("solver: the PCG gives the same bits with any number of threads") {
+    const GridDims d{32, 30, 28};
+    ObstacleField obs;
+    buildObstacleField(d, {}, {}, obs);
+    FluidState s;
+    s.resize(d);
+    randomState(s, obs, DomainBoundary{}, 5);
+    PoissonSystem sys;
+    buildPoissonSystem(d, obs, DomainBoundary{}.openMask(), sys);
+    std::vector<float> div(d.cellCount()), first(d.cellCount()), p(d.cellCount());
+    computeDivergence(s, obs, div);
+    cynnl::setThreadCount(1);
+    const PressureSolveResult ref = solvePcg(sys, div, first);
+    for (uint32_t threads : {2u, 3u, 8u}) {
+        cynnl::setThreadCount(threads);
+        const PressureSolveResult r = solvePcg(sys, div, p);
+        CHECK(r.iterations == ref.iterations);
+        CHECK(r.relativeResidual == ref.relativeResidual);
+        CHECK(p == first);
+    }
+    cynnl::setThreadCount(0);
 }
 
 TEST_CASE("solver: B2: a pressure that cannot be solved is reported") {
