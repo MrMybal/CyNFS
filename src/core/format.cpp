@@ -3,11 +3,11 @@
 
 #include "cynfs/core/format.hpp"
 
+#include "cynnl/core/file_io.hpp"
 #include "cynnl/core/serializer.hpp"
 
 #include <cmath>
 #include <cstring>
-#include <fstream>
 #include <string>
 
 namespace cynfs {
@@ -346,23 +346,14 @@ Result<NfsModel> deserializeModel(std::span<const uint8_t> bytes) {
 Status saveModel(const NfsModel& model, const std::filesystem::path& path) {
     auto bytes = serializeModel(model);
     if (!bytes.ok()) return bytes.status();
-    std::ofstream f(path, std::ios::binary | std::ios::trunc);
-    if (!f) return err(StatusCode::IoError, "cannot open " + path.string());
-    f.write(reinterpret_cast<const char*>(bytes.value().data()), static_cast<std::streamsize>(bytes.value().size()));
-    if (!f) return err(StatusCode::IoError, "write failed: " + path.string());
+    if (auto st = cynnl::writeFileAtomically(path, bytes.value()); !st.ok()) return err(st.code, st.message);
     return Status::success();
 }
 
 Result<NfsModel> loadModel(const std::filesystem::path& path) {
-    std::ifstream f(path, std::ios::binary | std::ios::ate);
-    if (!f) return err(StatusCode::IoError, "cannot open " + path.string());
-    const auto size = static_cast<uint64_t>(f.tellg());
-    if (size > kMaxFileSize) return err(StatusCode::InvalidFormat, "file too large");
-    std::vector<uint8_t> bytes(size);
-    f.seekg(0);
-    f.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size));
-    if (!f) return err(StatusCode::IoError, "read failed: " + path.string());
-    return deserializeModel(bytes);
+    auto bytes = cynnl::readWholeFile(path, kMaxFileSize);
+    if (!bytes.ok()) return err(bytes.status().code, bytes.status().message);
+    return deserializeModel(bytes.value());
 }
 
 } // namespace cynfs

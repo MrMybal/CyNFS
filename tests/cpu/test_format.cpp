@@ -103,6 +103,38 @@ TEST_CASE("format: CRC32 detects corruption anywhere") {
     }
 }
 
+TEST_CASE("format: a save replaces the previous file in one go, never in place") {
+    // Written in place, the previous model was lost as soon as the save started. A second name of the
+    // same file shows it: it must keep the previous bytes.
+    const auto dir = std::filesystem::temp_directory_path() / "cynfs_test_atomic_save";
+    std::filesystem::remove_all(dir);
+    REQUIRE(std::filesystem::create_directories(dir));
+    const auto path = dir / "model.cynfs";
+    const auto previous = dir / "previous.cynfs";
+    REQUIRE(saveModel(makeModel(true, false), path).ok());
+    std::error_code ec;
+    std::filesystem::create_hard_link(path, previous, ec);
+    if (ec) {
+        MESSAGE("no hard links here: test skipped");
+    } else {
+        REQUIRE(saveModel(makeModel(false, true), path).ok());
+        auto now = loadModel(path);
+        REQUIRE(now.ok());
+        CHECK(now.value().hasLatent);
+        auto old = loadModel(previous);
+        REQUIRE(old.ok());
+        CHECK(old.value().hasPressure);
+        CHECK_FALSE(old.value().hasLatent);
+        // No temporary file left behind.
+        size_t files = 0;
+        for ([[maybe_unused]] const auto& e : std::filesystem::directory_iterator(dir)) ++files;
+        CHECK(files == 2u);
+    }
+    CHECK(saveModel(makeModel(true, false), dir / "missing" / "model.cynfs").code == StatusCode::IoError);
+    CHECK(loadModel(dir / "missing.cynfs").status().code == StatusCode::IoError);
+    std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("format: save / load through a file") {
     const NfsModel m = makeModel(false, true);
     const auto path = std::filesystem::temp_directory_path() / "cynfs_test_model.cynfs";

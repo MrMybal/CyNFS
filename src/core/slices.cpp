@@ -3,10 +3,12 @@
 
 #include "cynfs/core/slices.hpp"
 
+#include "cynnl/core/file_io.hpp"
+
 #include <algorithm>
 #include <cmath>
-#include <fstream>
 #include <string>
+#include <vector>
 
 namespace cynfs {
 
@@ -115,13 +117,10 @@ SliceImage hconcat(std::span<const SliceImage> images) {
 
 Status savePpm(const SliceImage& img, const std::filesystem::path& path) {
     if (img.empty()) return Status::error(StatusCode::InvalidArgument, "savePpm: empty image");
-    std::ofstream f(path, std::ios::binary | std::ios::trunc);
-    if (!f) return Status::error(StatusCode::IoError, "savePpm: cannot open " + path.string());
     const std::string header = "P6\n" + std::to_string(img.width) + " " + std::to_string(img.height) + "\n255\n";
-    f.write(header.data(), static_cast<std::streamsize>(header.size()));
-    f.write(reinterpret_cast<const char*>(img.rgb.data()), static_cast<std::streamsize>(img.rgb.size()));
-    if (!f) return Status::error(StatusCode::IoError, "savePpm: write failed");
-    return Status::success();
+    std::vector<uint8_t> bytes(header.begin(), header.end());
+    bytes.insert(bytes.end(), img.rgb.begin(), img.rgb.end());
+    return cynnl::writeFileAtomically(path, bytes);
 }
 
 } // namespace cynfs

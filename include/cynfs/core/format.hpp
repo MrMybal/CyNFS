@@ -77,6 +77,8 @@ struct NfsModel {
 
 [[nodiscard]] Result<std::vector<uint8_t>> serializeModel(const NfsModel& model);
 [[nodiscard]] Result<NfsModel> deserializeModel(std::span<const uint8_t> bytes);
+// Atomic: writes another file, then renames it over `path`. When the save fails, the previous file is
+// still there.
 [[nodiscard]] Status saveModel(const NfsModel& model, const std::filesystem::path& path);
 [[nodiscard]] Result<NfsModel> loadModel(const std::filesystem::path& path);
 
